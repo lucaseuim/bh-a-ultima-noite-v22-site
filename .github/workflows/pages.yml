@@ -23,6 +23,12 @@ jobs:
       - uses: actions/configure-pages@v5
         with:
           enablement: true
+      - name: Incluir teste PlayCanvas sem alterar jogo original
+        run: |
+          if [ -d playcanvas-teste ]; then
+            mkdir -p dist/playcanvas-teste
+            cp -a playcanvas-teste/. dist/playcanvas-teste/
+          fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
