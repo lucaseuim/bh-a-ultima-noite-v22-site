@@ -1,0 +1,21 @@
+[
+  "assets/cine/Fachada.glb",
+  "assets/cine/Marquise.glb",
+  "assets/cine/Poltrona.glb",
+  "assets/cine/Seguranca.glb",
+  "assets/cine/Vitrine.glb",
+  "assets/elenco/davi.glb",
+  "assets/elenco/devoradora.glb",
+  "assets/elenco/faca.glb",
+  "assets/elenco/fantasma.glb",
+  "assets/elenco/mochila.glb",
+  "assets/rua/arvore.gltf",
+  "assets/rua/concrete_road_barrier_02/concrete_road_barrier_02.gltf",
+  "assets/rua/covered_car/covered_car.gltf",
+  "assets/rua/esquadrias.gltf",
+  "assets/rua/fern_02/fern_02.gltf",
+  "assets/rua/pampulha.glb",
+  "assets/rua/street_lamp_01/street_lamp_01.gltf",
+  "assets/rua/trashbag/trashbag.gltf",
+  "assets/rua/utility_box_02/utility_box_02.gltf"
+]
