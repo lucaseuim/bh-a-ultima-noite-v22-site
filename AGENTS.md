@@ -1,0 +1,1 @@
+Ao entregar uma atualização, confira o resultado de Publicar V22 no GitHub Actions e informe ao proprietário primeiro o link jogável permanente https://lucaseuim.github.io/bh-a-ultima-noite-v22-site/ . Use links de github.com apenas para identificar arquivos ou commits. Consulte README.md para testar e publicar a distribuição Web.
