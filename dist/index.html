@@ -249,6 +249,11 @@ const engine = new Engine(GODOT_CONFIG);
 			setStatusNotice('An unknown error occurred.');
 		}
 		setStatusMode('notice');
+        const btn=document.createElement('button');
+        btn.textContent=window.bhLer?.()?'Tentar retomar':'Tentar novamente';
+        btn.style.cssText='margin-top:12px;padding:10px 18px;border-radius:8px;font:inherit';
+        btn.onclick=()=>location.reload();
+        statusNotice.append(btn);
 		initializing = false;
 	}
 
@@ -257,36 +262,8 @@ const engine = new Engine(GODOT_CONFIG);
 	});
 
 	if (missing.length !== 0) {
-		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
-			let serviceWorkerRegistrationPromise;
-			try {
-				serviceWorkerRegistrationPromise = navigator.serviceWorker.getRegistration();
-			} catch (err) {
-				serviceWorkerRegistrationPromise = Promise.reject(new Error('Service worker registration failed.'));
-			}
-			// There's a chance that installing the service worker would fix the issue
-			Promise.race([
-				serviceWorkerRegistrationPromise.then((registration) => {
-					if (registration != null) {
-						return Promise.reject(new Error('Service worker already exists.'));
-					}
-					return registration;
-				}).then(() => engine.installServiceWorker()),
-				// For some reason, `getRegistration()` can stall
-				new Promise((resolve) => {
-					setTimeout(() => resolve(), 2000);
-				}),
-			]).then(() => {
-				// Reload if there was no error.
-				window.location.reload();
-			}).catch((err) => {
-				console.error('Error while registering service worker:', err);
-			});
-		} else {
-			// Display the message as usual
-			const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n';
-			displayFailureNotice(missingMsg + missing.join('\n'));
-		}
+		// A versão Web sem threads não precisa reinstalar o cache para iniciar.
+        displayFailureNotice("Não foi possível iniciar o jogo. Recurso indisponível neste navegador: "+missing.join(", "));
 	} else {
 		setStatusMode('progress');
 		engine.startGame({
