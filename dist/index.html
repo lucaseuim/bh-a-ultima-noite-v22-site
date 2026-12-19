@@ -179,23 +179,30 @@ if (iosBH) {
     if (canvasBH.height !== h) canvasBH.height = h;
   };
   ajustarCanvas();
-  window.addEventListener("resize", ajustarCanvas, { passive: true });
+  let resizeBH; window.addEventListener("resize",()=>{clearTimeout(resizeBH);resizeBH=setTimeout(ajustarCanvas,220)}, { passive: true });
 }
 canvasBH.addEventListener("webglcontextlost", (evento) => {
-  evento.preventDefault();
-  evento.stopImmediatePropagation();
-  const aviso = document.createElement("dialog");
-  aviso.style.cssText = "max-width:340px;background:#151b26;color:white;border:1px solid #677080;border-radius:12px;padding:22px;font:16px system-ui";
-  aviso.setAttribute("aria-label", "Renderização interrompida");
-  const texto = document.createElement("p");
-  texto.textContent = "O navegador interrompeu a renderização. Recarregue para voltar ao menu.";
-  const voltar = document.createElement("button");
-  voltar.textContent = "Recarregar jogo";
-  voltar.onclick = () => location.reload();
-  aviso.append(texto, voltar);
-  document.body.append(aviso);
-  aviso.showModal();
-}, { capture: true, once: true });
+ evento.preventDefault();
+ evento.stopImmediatePropagation();
+ const dlg=document.createElement('dialog'), label=document.createElement('p'), btn=document.createElement('button');
+ dlg.style.cssText="max-width:min(340px,80vw);background:#151b26;color:white;border:1px solid #677080;border-radius:12px;padding:22px;font:16px system-ui";
+ dlg.oncancel=e=>e.preventDefault();
+ const saved=!!window.bhLer();
+ const auto=saved && !window.bhProtecao();
+ label.textContent=auto?'Imagem interrompida. Recuperando a partida…':saved?'Imagem interrompida. O último ponto está salvo nesta aba.':'Imagem interrompida. Não há ponto de recuperação nesta aba.';
+ btn.textContent=saved?'Retomar partida':'Reabrir jogo';
+ btn.style.cssText='padding:12px 18px;border-radius:10px;font:inherit';
+ let pending=false;
+ btn.onclick=()=>{
+  if(pending)return;
+  pending=true;
+  try{sessionStorage.setItem('bh:retry',String(Date.now()))}catch{}
+  location.reload();
+ };
+ dlg.append(label,btn);document.body.append(dlg);dlg.showModal();
+ if(saved && JSON.parse(sessionStorage.getItem('bh:retomar:3')).online) label.textContent+=' A partida seguirá localmente com bots.';
+ if(auto)setTimeout(()=>btn.click(),1200);
+}, {capture:true,once:true});
 const engine = new Engine(GODOT_CONFIG);
 
 (function () {
@@ -298,6 +305,32 @@ const engine = new Engine(GODOT_CONFIG);
 	}
 }());
 		}</script><script src="radio.js"></script><script src="perfil.js"></script>
-	</body>
+	<script>(() => {
+ const form=document.querySelector('#perfil'), key='bh:retomar:3';
+ window.bhPerfil='guest';
+ form.addEventListener('submit',()=>{window.bhPerfil='p:'+form.nome.value.trim().toLowerCase()},true);
+ form.visita.addEventListener('click',()=>{window.bhPerfil='guest'},true);
+ function ler(){
+  try{
+   const s=JSON.parse(sessionStorage.getItem(key));
+   if(s && Date.now()-s.time<1800000 && typeof s.data==='string' && s.data.length<350000) return s;
+  }catch{}
+  return null;
+ }
+ window.bhLer=()=>{const s=ler();return s?.owner===window.bhPerfil?s.data:''};
+ window.bhSalvarJogo=(data,online)=>{
+  try{
+   sessionStorage.setItem(key,JSON.stringify({data,online,time:Date.now(),owner:window.bhPerfil}));
+   return true;
+  }catch{return false}
+ };
+ window.bhFim=()=>{try{sessionStorage.removeItem(key);sessionStorage.removeItem('bh:retry')}catch{}};
+ window.bhProtecao=()=>{try{return Date.now()-Number(sessionStorage.getItem('bh:retry'))<1800000}catch{return false}};
+ const s=ler();
+ if(s){
+  document.querySelector('#msg').textContent=s.owner==='guest'?'Partida de convidado salva nesta aba.':'Entre no mesmo perfil para recuperar a partida.';
+  if(s.owner==='guest' && window.bhProtecao()) setTimeout(()=>form.visita.click(),0);
+ }
+})();</script></body>
 </html>
 
