@@ -143,10 +143,8 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
 			done: false,
 		};
 		const motor = file.endsWith('index.wasm');
-        return fetch(motor ? 'motor.bin' : file).then(function (response) {
-            if (motor && response.ok) {
-                response = new Response(response.body.pipeThrough(new DecompressionStream('gzip')), {headers:{'Content-Type':'application/wasm'}});
-            }
+    return fetch(motor ? 'motor.bin' : file).then(function (response) {
+        if (motor && response.ok) response = new Response(response.body.pipeThrough(new DecompressionStream('gzip')), {headers:{'Content-Type':'application/wasm'}});
 			if (!response.ok) {
 				return Promise.reject(new Error(`Failed loading file '${file}'`));
 			}
