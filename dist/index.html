@@ -181,28 +181,35 @@ if (iosBH) {
   ajustarCanvas();
   let resizeBH; window.addEventListener("resize",()=>{clearTimeout(resizeBH);resizeBH=setTimeout(ajustarCanvas,220)}, { passive: true });
 }
+let recoveryDialog=null, recoveryTimer=null;
 canvasBH.addEventListener("webglcontextlost", (evento) => {
  evento.preventDefault();
- evento.stopImmediatePropagation();
+ if(recoveryDialog)return;
  const dlg=document.createElement('dialog'), label=document.createElement('p'), btn=document.createElement('button');
+ recoveryDialog=dlg;
  dlg.style.cssText="max-width:min(340px,80vw);background:#151b26;color:white;border:1px solid #677080;border-radius:12px;padding:22px;font:16px system-ui";
  dlg.oncancel=e=>e.preventDefault();
- const saved=!!window.bhLer();
- const auto=saved && !window.bhProtecao();
- label.textContent=auto?'Imagem interrompida. Recuperando a partida…':saved?'Imagem interrompida. O último ponto está salvo nesta aba.':'Imagem interrompida. Não há ponto de recuperação nesta aba.';
- btn.textContent=saved?'Retomar partida':'Reabrir jogo';
+ label.textContent='Imagem interrompida. Aguardando recuperação gráfica…';
+ btn.textContent='Recuperar último ponto salvo';
+ btn.disabled=true;
  btn.style.cssText='padding:12px 18px;border-radius:10px;font:inherit';
- let pending=false;
  btn.onclick=()=>{
-  if(pending)return;
-  pending=true;
+  btn.disabled=true;
   try{sessionStorage.setItem('bh:retry',String(Date.now()))}catch{}
   location.reload();
  };
  dlg.append(label,btn);document.body.append(dlg);dlg.showModal();
- if(saved && JSON.parse(sessionStorage.getItem('bh:retomar:3')).online) label.textContent+=' A partida seguirá localmente com bots.';
- if(auto)setTimeout(()=>btn.click(),1200);
-}, {capture:true,once:true});
+ recoveryTimer=setTimeout(()=>{
+  const saved=!!window.bhLer?.();
+  label.textContent=saved?'A recuperação gráfica não respondeu. Você pode reabrir o jogo e recuperar o último ponto salvo.':'A recuperação gráfica não respondeu. Não há ponto salvo disponível.';
+  btn.textContent=saved?'Recuperar último ponto salvo':'Reabrir jogo';
+  btn.disabled=false;
+ },10000);
+}, {capture:true});
+canvasBH.addEventListener("webglcontextrestored",()=>{
+ clearTimeout(recoveryTimer);
+ if(recoveryDialog){recoveryDialog.close();recoveryDialog.remove();recoveryDialog=null;}
+});
 const engine = new Engine(GODOT_CONFIG);
 
 (function () {
