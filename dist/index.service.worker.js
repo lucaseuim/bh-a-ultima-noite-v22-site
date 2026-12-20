@@ -4,7 +4,7 @@
 // Incrementing CACHE_VERSION will kick off the install event and force
 // previously cached resources to be updated from the network.
 /** @type {string} */
-const CACHE_VERSION = 'bh-3cc30597a8e71f9a-devoradora-perfil2';
+const CACHE_VERSION = 'bh-3cc30597a8e71f9a-devoradora-perfil2-inicio3';
 /** @type {string} */
 const CACHE_PREFIX = 'BH — A Última No-sw-cache-';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
@@ -79,9 +79,9 @@ async function fetchAndCache(event, cache, isCacheable) {
 		response = ensureCrossOriginIsolationHeaders(response);
 	}
 
-	if (isCacheable) {
+	if (isCacheable && response.ok && response.status !== 206) {
 		// And update the cache
-		cache.put(event.request, response.clone());
+		cache.put(event.request, response.clone()).catch(() => {});
 	}
 
 	return response;
