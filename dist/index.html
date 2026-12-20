@@ -156,7 +156,8 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
 			<div id="status-notice"></div>
 		</div>
 
-		<script id="bh-recovery">(() => {
+		
+<script id="bh-recovery">(() => {
   const canvas = document.getElementById("canvas");
   const retryKey = "bh:retry";
   const nativeAlert = window.alert.bind(window);
@@ -167,6 +168,10 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
   };
   const recover = () => {
     try { sessionStorage.setItem(retryKey, String(Date.now())); } catch {}
+    const f=document.querySelector?.('#perfil');
+    if(!f && window.bhPerfil && window.bhPerfil!=='guest'){
+      try{sessionStorage.setItem('bh:login-retorno',window.bhPerfil.slice(2))}catch{}
+    }
     location.reload();
   };
   function contextLost(event) {
@@ -175,6 +180,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
     lost = true;
     window.bhContextLost = true;
     const saved = !!window.bhLer?.();
+    window.bhCongelar?.();
     const automatic = saved && Date.now() - lastRetry() > 300000;
     const dlg = document.createElement("dialog");
     const label = document.createElement("p");
@@ -184,7 +190,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
     label.textContent = automatic ? "Recuperando sua partida do último ponto salvo…" :
       saved ? "A renderização foi interrompida. Seu último ponto salvo está disponível." :
       "A renderização foi interrompida antes de salvar. Tente reabrir o jogo.";
-    btn.textContent = saved ? "Continuar partida salva" : "Reabrir jogo";
+    btn.textContent = saved ? (window.bhPerfil==="guest"?"Continuar partida salva":"Entrar e continuar partida") : "Reabrir jogo";
     btn.style.cssText = "padding:12px 18px;border-radius:10px;font:inherit";
     btn.onclick = () => { clearTimeout(timer); btn.disabled = true; recover(); };
     dlg.append(label, btn);
@@ -205,7 +211,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
 		<script>
 window.jogarBH=function(){
 document.body.classList.add('em-jogo');
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-a74979b98156811b.pck","experimentalVK":false,"fileSizes":{"bh-a74979b98156811b.pck":37536280,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-9a8f948234f8cd60.pck","experimentalVK":false,"fileSizes":{"bh-9a8f948234f8cd60.pck":37546728,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
 const GODOT_THREADS_ENABLED = false;
 const canvasBH = document.getElementById("canvas");
 const iosBH = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
@@ -311,21 +317,40 @@ const engine = new Engine(GODOT_CONFIG);
  form.addEventListener('submit',()=>{window.bhPerfil='p:'+form.nome.value.trim().toLowerCase()},true);
  form.visita.addEventListener('click',()=>{window.bhPerfil='guest'},true);
  function ler(){
-  try{
-   const s=JSON.parse(sessionStorage.getItem(key));
-   if(s && Date.now()-s.time<1800000 && typeof s.data==='string' && s.data.length<350000) return s;
-  }catch{}
-  return null;
+  const owner=window.bhPerfil;
+  let best=null;
+  for(const type of ['sessionStorage','localStorage']){
+   if(type==='localStorage' && owner==='guest')continue;
+   try{
+    const s=JSON.parse(window[type].getItem(type==='sessionStorage'?key:key+':'+owner));
+    if(s && s.owner===owner && Date.now()-s.time<86400000 && typeof s.data==='string' && s.data.length>0 && s.data.length<=350000 && (!best||s.time>best.time))best=s;
+   }catch{}
+  }
+  return best;
  }
- window.bhLer=()=>{const s=ler();return s?.owner===window.bhPerfil?s.data:''};
+ window.bhLer=()=>ler()?.data||'';
  window.bhSalvarJogo=(data,online)=>{
   if(window.bhContextLost)return true;
-  try{
-   sessionStorage.setItem(key,JSON.stringify({data,online,time:Date.now(),owner:window.bhPerfil}));
-   return true;
-  }catch{return false}
+  if(!data||data.length>350000)return false;
+  const owner=window.bhPerfil, raw=JSON.stringify({data,online,time:Date.now(),owner});
+  let ok=false;
+  try{sessionStorage.setItem(key,raw);ok=true}catch{}
+  if(owner!=='guest')try{localStorage.setItem(key+':'+owner,raw);ok=true}catch{}
+  return ok;
  };
- window.bhFim=()=>{try{sessionStorage.removeItem(key);sessionStorage.removeItem('bh:retry')}catch{}};
+ window.bhFim=()=>{
+  if(window.bhContextLost)return;
+  try{sessionStorage.removeItem(key);sessionStorage.removeItem('bh:retry')}catch{}
+  try{localStorage.removeItem(key+':'+window.bhPerfil)}catch{}
+ };
+ try{
+  const nome=sessionStorage.getItem('bh:login-retorno');
+  if(nome){
+   form.nome.value=nome;
+   document.querySelector('#msg').textContent='Entre no mesmo perfil para continuar do ponto salvo.';
+   sessionStorage.removeItem('bh:login-retorno');
+  }
+ }catch{}
  window.bhProtecao=()=>{try{return Date.now()-Number(sessionStorage.getItem('bh:retry'))<1800000}catch{return false}};
  const s=ler();
  if(s){
