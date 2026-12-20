@@ -4,6 +4,17 @@
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, viewport-fit=cover, user-scalable=no, initial-scale=1.0">
 		<title>BH — A Última Noite</title>
+        <script>
+        // Adiantar somente o motor durante o login. Respeitar a economia de dados.
+        if (!navigator.connection?.saveData) {
+          const motorBH=document.createElement('link');
+          motorBH.rel='preload';
+          motorBH.as='fetch';
+          motorBH.crossOrigin='anonymous';
+          motorBH.href='motor.bin';
+          document.head.appendChild(motorBH);
+        }
+        </script>
 		<style>
 html, body, #canvas {
 	margin: 0;
@@ -229,14 +240,14 @@ const GODOT_THREADS_ENABLED = false;
 const canvasBH = document.getElementById("canvas");
 const iosBH = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-if (iosBH) {
+if (iosBH || /Android/i.test(navigator.userAgent)) {
   GODOT_CONFIG.canvasResizePolicy = 0;
   canvasBH.style.setProperty("width", "100vw", "important");
   canvasBH.style.setProperty("height", "100vh", "important");
   const ajustarCanvas = () => {
     const { width, height } = canvasBH.getBoundingClientRect();
     if (width < 1 || height < 1) return;
-    const escala = Math.min(1, 960 / Math.max(width, height));
+    const escala = Math.min(1, (iosBH ? 960 : 1152) / Math.max(width, height));
     const w = Math.round(width * escala);
     const h = Math.round(height * escala);
     if (canvasBH.width !== w) canvasBH.width = w;
