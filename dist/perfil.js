@@ -7,9 +7,22 @@ async function chave(senha,sal){
 function perfilDB(){
  return new Promise((resolve,reject)=>{
   const req=indexedDB.open('bh-perfis-v1',1)
+  let expirou=false
+  const falhar=()=>{
+   expirou=true
+   clearTimeout(timer)
+   reject(Error('Banco local ocupado. Feche outras abas do jogo e tente novamente.'))
+  }
+  const timer=setTimeout(falhar,3500)
+  req.onblocked=falhar
   req.onupgradeneeded=()=>req.result.createObjectStore('perfis')
-  req.onsuccess=()=>resolve(req.result)
-  req.onerror=()=>reject(req.error)
+  req.onsuccess=()=>{
+   clearTimeout(timer)
+   if(expirou){req.result.close();return}
+   req.result.onversionchange=()=>req.result.close()
+   resolve(req.result)
+  }
+  req.onerror=falhar
  })
 }
 async function copiaPerfil(id,valor){
@@ -18,9 +31,12 @@ async function copiaPerfil(id,valor){
   const tx=db.transaction('perfis',valor===undefined?'readonly':'readwrite')
   const store=tx.objectStore('perfis')
   const req=valor===undefined?store.get(id):store.put(valor,id)
-  tx.oncomplete=()=>resolve(req.result)
-  tx.onerror=()=>reject(tx.error)
-  tx.onabort=()=>reject(tx.error)
+  const timer=setTimeout(()=>{
+   try{tx.abort()}catch{}
+   reject(Error('Tempo esgotado ao acessar o perfil.'))
+  },3500)
+  tx.oncomplete=()=>{clearTimeout(timer);resolve(req.result)}
+  tx.onerror=tx.onabort=()=>{clearTimeout(timer);reject(tx.error)}
  })}finally{db.close()}
 }
 async function gravar(id,key,sal,xp){
@@ -36,7 +52,10 @@ async function abrir(nome,senha,novo){
  const id='bh:perfil:'+nome.toLowerCase()
  let raw=null
  try{raw=localStorage.getItem(id)}catch{}
- if(!raw)try{raw=await copiaPerfil(id)}catch{}
+ if(!raw)try{raw=await copiaPerfil(id)}catch(err){
+  if(err?.message?.includes('ocupado')||err?.message?.includes('Tempo esgotado'))throw err
+  if(!novo)throw Error('Não foi possível consultar os perfis neste navegador. Tente novamente.')
+ }
  const conta=JSON.parse(raw||'null')
  if(novo&&conta)throw Error('Esse nome já existe neste dispositivo.')
  if(!novo&&!conta)throw Error('Perfil não encontrado aqui. Use Criar perfil.')
@@ -49,8 +68,17 @@ async function abrir(nome,senha,novo){
    xp=Number(new TextDecoder().decode(dados))
   }catch{throw Error('Senha incorreta ou perfil danificado.')}
  }
- if(!novo)await gravar(id,key,sal,xp)
- return {xp,salvar:v=>gravar(id,key,sal,v)}
+ // A cópia de segurança não deve bloquear a entrada de um perfil autenticado.
+ let fila=Promise.resolve()
+ if(!novo){
+  try{localStorage.setItem(id,raw)}catch{}
+  fila=copiaPerfil(id,raw).catch(()=>{})
+ }
+ return {xp,salvar:v=>{
+  const tarefa=fila.then(()=>gravar(id,key,sal,v))
+  fila=tarefa.catch(()=>{})
+  return tarefa
+ }}
 }
 function iniciarPerfil(){
  const f=document.querySelector('#perfil'),msg=document.querySelector('#msg')
