@@ -166,6 +166,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
 
 
 
+
 <script id="bh-recovery">(() => {
   const canvas = document.getElementById("canvas");
   const retryKey = "bh:retry";
@@ -220,7 +221,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
 		<script>
 window.jogarBH=function(){
 document.body.classList.add('em-jogo');
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-3cc30597a8e71f9a.pck","experimentalVK":false,"fileSizes":{"bh-3cc30597a8e71f9a.pck":37569848,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-8d745c59e10bdfb0.pck","experimentalVK":false,"fileSizes":{"bh-8d745c59e10bdfb0.pck":37570520,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
 const GODOT_THREADS_ENABLED = false;
 const canvasBH = document.getElementById("canvas");
 const iosBH = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
@@ -344,10 +345,7 @@ if (iosBH) {
   for(const type of ['sessionStorage','localStorage']){
    if(type==='localStorage' && owner==='guest')continue;
    try{
-    const loja=window[type];
-    let raw=loja.getItem(key+':'+owner);
-    if(!raw && type==='sessionStorage')raw=loja.getItem(key);
-    const s=JSON.parse(raw);
+    const s=JSON.parse(window[type].getItem(type==='sessionStorage'?key:key+':'+owner));
     if(s && s.owner===owner && Date.now()-s.time<86400000 && typeof s.data==='string' && s.data.length>0 && s.data.length<=350000 && (!best||s.time>best.time))best=s;
    }catch{}
   }
@@ -359,17 +357,13 @@ if (iosBH) {
   if(!data||data.length>350000)return false;
   const owner=window.bhPerfil, raw=JSON.stringify({data,online,time:Date.now(),owner});
   let ok=false;
-  try{sessionStorage.setItem(key+':'+owner,raw);ok=true}catch{}
+  try{sessionStorage.setItem(key,raw);ok=true}catch{}
   if(owner!=='guest')try{localStorage.setItem(key+':'+owner,raw);ok=true}catch{}
   return ok;
  };
  window.bhFim=()=>{
   if(window.bhContextLost)return;
-  try{
-   sessionStorage.removeItem(key+':'+window.bhPerfil);
-   sessionStorage.removeItem('bh:retry');
-   if(JSON.parse(sessionStorage.getItem(key))?.owner===window.bhPerfil)sessionStorage.removeItem(key);
-  }catch{}
+  try{sessionStorage.removeItem(key);sessionStorage.removeItem('bh:retry')}catch{}
   try{localStorage.removeItem(key+':'+window.bhPerfil)}catch{}
  };
  try{
