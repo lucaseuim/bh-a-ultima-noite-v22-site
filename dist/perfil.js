@@ -48,7 +48,7 @@ async function gravar(id,key,sal,xp){
  try{await copiaPerfil(id,registro);ok=true}catch{}
  if(!ok)throw Error('Armazenamento indisponível neste navegador.')
 }
-async function abrir(nome,senha,novo){
+async function abrir(nome,senha,novo,opcional=false,inicial=0){
  const id='bh:perfil:'+nome.toLowerCase()
  let raw=null
  try{raw=localStorage.getItem(id)}catch{}
@@ -58,9 +58,9 @@ async function abrir(nome,senha,novo){
  }
  const conta=JSON.parse(raw||'null')
  if(novo&&conta)throw Error('Esse nome já existe neste dispositivo.')
- if(!novo&&!conta)throw Error('Perfil não encontrado aqui. Use Criar perfil.')
+ if(!novo&&!conta){if(opcional)return null;throw Error('Perfil ausente neste navegador. Use Sincronizar no aparelho original.')}
  const sal=conta?.sal||bytes(16),key=await chave(senha,sal)
- let xp=0
+ let xp=inicial
  if(novo) await gravar(id,key,sal,xp)
  else {
   try{

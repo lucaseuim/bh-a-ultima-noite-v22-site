@@ -4,7 +4,7 @@
 // Incrementing CACHE_VERSION will kick off the install event and force
 // previously cached resources to be updated from the network.
 /** @type {string} */
-const CACHE_VERSION = 'bh-5ba600dfdeb651d0-atalhos1';
+const CACHE_VERSION = 'bh-5ba600dfdeb651d0-sync1';
 /** @type {string} */
 const CACHE_PREFIX = 'BH — A Última No-sw-cache-';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
@@ -14,7 +14,7 @@ const OFFLINE_URL = 'index.offline.html';
 const ENSURE_CROSSORIGIN_ISOLATION_HEADERS = true;
 // Files that will be cached on load.
 /** @type {string[]} */
-const CACHED_FILES = ["radio.js","perfil.js?v=9402276b6d","rua.png","menu-praca-sete.png","index.html","index.js","index.offline.html","index.icon.png","apple-touch-icon.png","index.audio.worklet.js","index.audio.position.worklet.js"];
+const CACHED_FILES = ["radio.js","perfil.js?v=sync1","sincronizar.js?v=1","rua.png","menu-praca-sete.png","index.html","index.js","index.offline.html","index.icon.png","apple-touch-icon.png","index.audio.worklet.js","index.audio.position.worklet.js"];
 // Files that we might not want the user to preload, and will only be cached on first load.
 /** @type {string[]} */
 const CACHEABLE_FILES = ["motor.bin","bh-5ba600dfdeb651d0.pck"];
@@ -28,7 +28,21 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
 	event.waitUntil(caches.keys().then(
-		function (keys) {
+		async function (keys) {
+            // Atualizações da interface podem manter o mesmo pacote 3D.
+            const pack = CACHEABLE_FILES.find(name => /^bh-[0-9a-f]+[.]pck$/.test(name));
+            const old = pack && keys.find(k => k !== CACHE_NAME && k.startsWith(CACHE_PREFIX + pack.slice(0,-4)));
+            if (old) {
+                const source = await caches.open(old);
+                const target = await caches.open(CACHE_NAME);
+                for (const name of CACHEABLE_FILES) {
+                    try {
+                        const resource = new URL(name,self.registration.scope).href;
+                        const cached = await source.match(resource);
+                        if (cached && cached.ok) await target.put(resource,cached);
+                    } catch (_) {} // Sem espaço, baixar sob demanda.
+                }
+            }
 			// Remove old caches.
 			return Promise.all(keys.filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME).map((key) => caches.delete(key)));
 		}
@@ -163,5 +177,3 @@ self.addEventListener('message', (event) => {
 		}
 	});
 });
-
-
