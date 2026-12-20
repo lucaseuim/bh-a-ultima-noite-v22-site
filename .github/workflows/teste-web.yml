@@ -1,0 +1,23 @@
+name: Teste Web isolado
+on:
+  push:
+    branches: [chatgpt/dupla-login-web]
+permissions:
+  contents: read
+jobs:
+  teste:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq tesseract-ocr
+          npm install --no-save --ignore-scripts playwright-core@1.52.0
+          python3 verificar.py
+          python3 -m http.server 8080 --directory dist >/tmp/servidor.log 2>&1 &
+          node teste-web.cjs
