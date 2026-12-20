@@ -232,6 +232,56 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
   canvas?.addEventListener("webglcontextlost", contextLost, {capture:true, passive:false});
 })();
 </script>
+<script id="atualizar-atalho">
+(() => {
+  if (!('serviceWorker' in navigator)) return;
+  const sw = navigator.serviceWorker;
+  let registro, pendente = false, verificando = false, ultima = 0;
+  const escopo = new URL('./', location.href);
+  let digitando = false;
+  document.querySelector("#perfil")?.addEventListener("input", () => { digitando = true; });
+  function aplicar() {
+    if (!pendente || document.hidden || document.body.classList.contains('em-jogo')) return;
+    const form = document.querySelector('#perfil');
+    if (digitando || !form || form.senha.value || form.contains(document.activeElement)) return;
+    pendente = false;
+    location.reload();
+  }
+  async function verificar() {
+    if (verificando || document.hidden || !navigator.onLine) return;
+    verificando = true;
+    try {
+      if (registro && Date.now() - ultima > 60000) {
+        ultima = Date.now();
+        await registro.update();
+      }
+      if (digitando || document.body.classList.contains('em-jogo')) return;
+      const resposta = await fetch(new URL('index.html', escopo), {cache:'no-store'});
+      if (!resposta.ok) return;
+      const html = await resposta.text();
+      const pacote = /"mainPack"\s*:\s*"([^"]+\.pck)"/.exec(html)?.[1];
+      if (!pacote || typeof window.jogarBH !== 'function') return;
+      const atual = /"mainPack"\s*:\s*"([^"]+\.pck)"/.exec(window.jogarBH.toString())?.[1];
+      if (atual && pacote !== atual) {
+        const chave = 'bh:atualizacao:' + pacote;
+        if (Date.now() - Number(sessionStorage.getItem(chave) || 0) < 60000) return;
+        sessionStorage.setItem(chave, String(Date.now()));
+        pendente = true;
+        aplicar();
+      }
+    } catch (_) {
+      // Sem rede, manter a sessão e os recursos disponíveis.
+    } finally { verificando = false; }
+  }
+  sw.register(new URL('index.service.worker.js', escopo), {scope:escopo.href, updateViaCache:'none'})
+    .then(r => { registro = r; ultima = Date.now(); }).catch(() => {});
+  sw.addEventListener('controllerchange', verificar);
+  window.addEventListener('pageshow', e => { if (e.persisted) verificar(); });
+  window.addEventListener('online', verificar);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) verificar(); });
+  document.addEventListener('focusout', () => setTimeout(aplicar, 0));
+})();
+</script>
 <script src="index.js"></script>
 		<script>
 window.jogarBH=function(){
@@ -404,4 +454,5 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
  }
 })();</script></body>
 </html>
+
 

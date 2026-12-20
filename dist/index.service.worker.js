@@ -4,7 +4,7 @@
 // Incrementing CACHE_VERSION will kick off the install event and force
 // previously cached resources to be updated from the network.
 /** @type {string} */
-const CACHE_VERSION = 'bh-5ba600dfdeb651d0-devoradora';
+const CACHE_VERSION = 'bh-5ba600dfdeb651d0-atalhos1';
 /** @type {string} */
 const CACHE_PREFIX = 'BH — A Última No-sw-cache-';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
@@ -21,7 +21,9 @@ const CACHEABLE_FILES = ["motor.bin","bh-5ba600dfdeb651d0.pck"];
 const FULL_CACHE = CACHED_FILES.concat(CACHEABLE_FILES);
 
 self.addEventListener('install', (event) => {
-	event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(CACHED_FILES)));
+	event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(
+		CACHED_FILES.map(name => new Request(new URL(name, self.registration.scope), {cache:'reload'}))
+	)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
@@ -31,8 +33,11 @@ self.addEventListener('activate', (event) => {
 			return Promise.all(keys.filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME).map((key) => caches.delete(key)));
 		}
 	).then(function () {
-		// Enable navigation preload if available.
-		return ('navigationPreload' in self.registration) ? self.registration.navigationPreload.enable() : Promise.resolve();
+		// A navegação abaixo já consulta a rede. Evitar uma segunda transferência.
+		return Promise.all([
+			self.clients.claim(),
+			self.registration.navigationPreload?.disable()
+		]);
 	}));
 });
 
@@ -94,37 +99,27 @@ self.addEventListener(
 	 * @param {FetchEvent} event
 	 */
 	(event) => {
+		if (event.request.method !== 'GET') return;
 		const isNavigate = event.request.mode === 'navigate';
 		const url = event.request.url || '';
-		const referrer = event.request.referrer || '';
-		const base = referrer.slice(0, referrer.lastIndexOf('/') + 1);
-		const local = url.startsWith(base) ? url.replace(base, '') : '';
-		const isCacheable = FULL_CACHE.some((v) => v === local) || (base === referrer && base.endsWith(CACHED_FILES[0]));
+		const base = self.registration.scope;
+		const local = url.startsWith(base) ? url.slice(base.length) : '';
+		const isCacheable = FULL_CACHE.includes(local);
 		if (isNavigate || isCacheable) {
 			event.respondWith((async () => {
 				// Try to use cache first
 				const cache = await caches.open(CACHE_NAME);
-				if (isNavigate) {
-                    // Obter a versão atual do menu quando houver conexão.
-                    try {
-                        const fresh = await fetch(event.request, {cache: 'no-store'});
-                        if (fresh.ok) return fresh;
-                    } catch (_) {}
-					// Check if we have full cache during HTML page request.
-					/** @type {Response[]} */
-					const fullCache = await Promise.all(FULL_CACHE.map((name) => cache.match(name)));
-					const missing = fullCache.some((v) => v === undefined);
-					if (missing) {
-						try {
-							// Try network if some cached file is missing (so we can display offline page in case).
-							const response = await fetchAndCache(event, cache, isCacheable);
-							return response;
-						} catch (e) {
-							// And return the hopefully always cached offline page in case of network failure.
-							console.error('Network error: ', e); // eslint-disable-line no-console
-							return caches.match(OFFLINE_URL);
-						}
+				if (isNavigate || (local === "index.html" && event.request.cache === "no-store")) {
+					try {
+						const fresh = await fetch(event.request, {cache:'no-store'});
+						if (fresh.ok || fresh.status < 500) return fresh;
+					} catch (_) {}
+					const path = local.split('?')[0];
+					if (path === '' || path === 'index.html') {
+						const files = await Promise.all(FULL_CACHE.map(name => cache.match(name)));
+						if (files.every(Boolean)) return cache.match('index.html');
 					}
+					return (await cache.match(OFFLINE_URL)) || Response.error();
 				}
 				let cached = await cache.match(event.request);
 				if (cached != null) {
@@ -164,8 +159,9 @@ self.addEventListener('message', (event) => {
 		} else if (msg === 'clear') {
 			caches.delete(CACHE_NAME);
 		} else if (msg === 'update') {
-			self.skipWaiting().then(() => self.clients.claim()).then(() => self.clients.matchAll()).then((all) => all.forEach((c) => c.navigate(c.url)));
+			self.skipWaiting();
 		}
 	});
 });
+
 
