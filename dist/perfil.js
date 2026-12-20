@@ -4,14 +4,40 @@ async function chave(senha,sal){
  const base=await crypto.subtle.importKey('raw',enc.encode(senha),'PBKDF2',false,['deriveKey'])
  return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',iterations:600000,salt:new Uint8Array(sal)},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])
 }
+function perfilDB(){
+ return new Promise((resolve,reject)=>{
+  const req=indexedDB.open('bh-perfis-v1',1)
+  req.onupgradeneeded=()=>req.result.createObjectStore('perfis')
+  req.onsuccess=()=>resolve(req.result)
+  req.onerror=()=>reject(req.error)
+ })
+}
+async function copiaPerfil(id,valor){
+ const db=await perfilDB()
+ try{return await new Promise((resolve,reject)=>{
+  const tx=db.transaction('perfis',valor===undefined?'readonly':'readwrite')
+  const store=tx.objectStore('perfis')
+  const req=valor===undefined?store.get(id):store.put(valor,id)
+  tx.oncomplete=()=>resolve(req.result)
+  tx.onerror=()=>reject(tx.error)
+  tx.onabort=()=>reject(tx.error)
+ })}finally{db.close()}
+}
 async function gravar(id,key,sal,xp){
  const iv=bytes(12)
  const dados=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(String(xp)))
- localStorage.setItem(id,JSON.stringify({iv:[...iv],sal:[...sal],dados:[...new Uint8Array(dados)]}))
+ const registro=JSON.stringify({iv:[...iv],sal:[...sal],dados:[...new Uint8Array(dados)]})
+ let ok=false
+ try{localStorage.setItem(id,registro);ok=true}catch{}
+ try{await copiaPerfil(id,registro);ok=true}catch{}
+ if(!ok)throw Error('Armazenamento indisponível neste navegador.')
 }
 async function abrir(nome,senha,novo){
  const id='bh:perfil:'+nome.toLowerCase()
- const conta=JSON.parse(localStorage.getItem(id))
+ let raw=null
+ try{raw=localStorage.getItem(id)}catch{}
+ if(!raw)try{raw=await copiaPerfil(id)}catch{}
+ const conta=JSON.parse(raw||'null')
  if(novo&&conta)throw Error('Esse nome já existe neste dispositivo.')
  if(!novo&&!conta)throw Error('Perfil não encontrado aqui. Use Criar perfil.')
  const sal=conta?.sal||bytes(16),key=await chave(senha,sal)
@@ -23,11 +49,13 @@ async function abrir(nome,senha,novo){
    xp=Number(new TextDecoder().decode(dados))
   }catch{throw Error('Senha incorreta ou perfil danificado.')}
  }
+ if(!novo)await gravar(id,key,sal,xp)
  return {xp,salvar:v=>gravar(id,key,sal,v)}
 }
 function iniciarPerfil(){
  const f=document.querySelector('#perfil'),msg=document.querySelector('#msg')
  let novo=false,ocupado=false
+ try{if(!f.nome.value)f.nome.value=localStorage.getItem('bh:ultimo-perfil')||''}catch{}
  f.troca.onclick=()=>{
   if(ocupado)return
   novo=!novo
@@ -37,7 +65,12 @@ function iniciarPerfil(){
   f.senha.value=''
   msg.textContent=novo?'Use uma senha exclusiva de 8 ou mais caracteres.':''
  }
- function iniciar(conta){
+ function iniciar(conta,nome=''){
+  window.bhPerfil=nome?'p:'+nome.trim().toLowerCase():'guest'
+  if(window.bhPerfil==='p:lucas'){
+   try{if(localStorage.getItem('bh:modelo:p:lucas')===null)localStorage.setItem('bh:modelo:p:lucas','625')}catch{}
+  }
+  if(nome)try{localStorage.setItem('bh:ultimo-perfil',nome);navigator.storage?.persist?.().catch(()=>{})}catch{}
   window.bhXP=conta.xp
   window.bhSalvar=xp=>{
    window.bhXP=xp
@@ -56,7 +89,7 @@ function iniciarPerfil(){
   try{
    const nome=f.nome.value.trim()
    if(nome.length<3)throw Error('Digite pelo menos 3 caracteres no nome.')
-   iniciar(await abrir(nome,f.senha.value,novo))
+   iniciar(await abrir(nome,f.senha.value,novo),nome)
   }catch(err){msg.textContent=err.message;ocupado=false}
  }
 }
