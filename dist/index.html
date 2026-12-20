@@ -332,7 +332,7 @@ if (iosBH) {
  }
  launch();
 }());
-		}</script><script src="radio.js"></script><script src="perfil.js?v=719ee73a65"></script>
+		}</script><script src="radio.js"></script><script src="perfil.js?v=9402276b6d"></script>
 	<script>(() => {
  const form=document.querySelector('#perfil'), key='bh:retomar:3';
  window.bhPerfil='guest';
@@ -344,7 +344,10 @@ if (iosBH) {
   for(const type of ['sessionStorage','localStorage']){
    if(type==='localStorage' && owner==='guest')continue;
    try{
-    const s=JSON.parse(window[type].getItem(type==='sessionStorage'?key:key+':'+owner));
+    const loja=window[type];
+    let raw=loja.getItem(key+':'+owner);
+    if(!raw && type==='sessionStorage')raw=loja.getItem(key);
+    const s=JSON.parse(raw);
     if(s && s.owner===owner && Date.now()-s.time<86400000 && typeof s.data==='string' && s.data.length>0 && s.data.length<=350000 && (!best||s.time>best.time))best=s;
    }catch{}
   }
@@ -356,13 +359,17 @@ if (iosBH) {
   if(!data||data.length>350000)return false;
   const owner=window.bhPerfil, raw=JSON.stringify({data,online,time:Date.now(),owner});
   let ok=false;
-  try{sessionStorage.setItem(key,raw);ok=true}catch{}
+  try{sessionStorage.setItem(key+':'+owner,raw);ok=true}catch{}
   if(owner!=='guest')try{localStorage.setItem(key+':'+owner,raw);ok=true}catch{}
   return ok;
  };
  window.bhFim=()=>{
   if(window.bhContextLost)return;
-  try{sessionStorage.removeItem(key);sessionStorage.removeItem('bh:retry')}catch{}
+  try{
+   sessionStorage.removeItem(key+':'+window.bhPerfil);
+   sessionStorage.removeItem('bh:retry');
+   if(JSON.parse(sessionStorage.getItem(key))?.owner===window.bhPerfil)sessionStorage.removeItem(key);
+  }catch{}
   try{localStorage.removeItem(key+':'+window.bhPerfil)}catch{}
  };
  try{
