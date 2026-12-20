@@ -125,10 +125,6 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
 #marcos{display:flex;gap:9px;flex-wrap:wrap;margin-top:22px}
 #marcos span{border:1px solid #e7d7bd55;background:#08111bb5;color:#f4e8d7;border-radius:999px;padding:7px 12px;font-size:12px;letter-spacing:.08em;text-transform:uppercase}
 #perfil{box-sizing:border-box;display:grid;gap:11px;width:min(390px,90vw);padding:24px;background:rgba(8,15,24,.82);border:1px solid #d9e2ef35;border-radius:16px;box-shadow:0 24px 90px #0009;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
-#transferir{width:min(340px,80vw);max-height:80dvh;overflow:auto;color:#fff;background:#101b28;border:1px solid #657284;border-radius:14px;font:16px/1.4 system-ui}
-#transferir::backdrop{background:#030811db}
-#transferir :is(button,input){box-sizing:border-box;width:100%;padding:10px;margin:4px 0;background:#203448;border:1px solid #657284;border-radius:8px;color:#fff;font:inherit}
-#transferir strong,#aviso{color:#ffd49c;overflow-wrap:anywhere;white-space:pre-line}
 #perfil header{display:grid;gap:6px;margin-bottom:5px}
 #perfil header small{font-size:11px;letter-spacing:.2em;color:#ffc783}
 #perfil header strong{font-size:23px}
@@ -140,6 +136,8 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
 #msg{color:#ffcb85;min-height:1.1em}
 #perfil div{display:flex;gap:8px}
 #perfil div button{flex:1;font-size:14px}
+#recuperacao{font-size:14px;color:#ffd49c;cursor:pointer}
+#recuperacao button{margin-top:6px;padding:8px}
 #perfil a{color:#ffd49c;font-size:14px;margin-top:4px}
 #virar{display:none}
 @media(max-width:760px){#entrada{grid-template-columns:1fr;align-content:safe center;background-image:linear-gradient(180deg,rgba(3,8,15,.22),rgba(3,8,15,.72)),url(menu-praca-sete.png);background-position:56% center;padding:20px;gap:16px}#titulo{font-size:clamp(42px,11vw,66px)}#titulo small{font-size:10px;margin-bottom:10px}#intro p,#marcos{display:none}#perfil{width:min(410px,100%);padding:16px;gap:8px}#perfil header strong{font-size:20px}}
@@ -149,30 +147,22 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
 <section id="entrada"><div id="intro"><div id="titulo"><small>BELO HORIZONTE • MINAS GERAIS</small>BH<br>A ÚLTIMA<br>NOITE</div><p>A chuva cai sobre a Praça Sete. Sobreviva à noite no coração de Belo Horizonte.</p><div id="marcos"><span>Praça Sete</span><span>Modo solo</span><span>30 s para se preparar</span></div></div>
 <form id="perfil">
 <header><small>CONTINUE SUA NOITE</small><strong>Entre na cidade</strong></header>
-<button type="button" id="sync">Sincronizar</button>
-<small>Perfil local. Para trocar de aparelho, informe nome e senha e toque em Sincronizar. Não há recuperação de senha.</small>
-<input name="nome" placeholder="Nome de jogador" aria-label="Nome de jogador" autocomplete="username" required minlength="3" maxlength="32">
+<small>O perfil fica salvo neste navegador.</small>
+<datalist id="perfis-salvos"></datalist>
+<input list="perfis-salvos" name="nome" placeholder="Nome de jogador" aria-label="Nome de jogador" autocomplete="username" required minlength="3" maxlength="32">
 <input name="senha" type="password" placeholder="Senha" aria-label="Senha" autocomplete="current-password" required minlength="8" maxlength="128">
 <span id="msg" role="status"></span>
 <button name="acessar">Entrar</button>
 <div><button name="troca" type="button">Criar perfil</button><button name="visita" type="button">Jogar como convidado</button></div>
+<details id="recuperacao"><summary>Recuperar conta</summary>
+<small>Preencha nome e senha acima. No aparelho original, salve o arquivo e envie para o novo aparelho. No novo, abra o arquivo aqui.</small>
+<button type="button" id="salvarArquivo">Salvar perfil em arquivo</button>
+<button type="button" id="lerArquivo">Restaurar do arquivo</button>
+<input type="file" hidden id="copiaLocal" accept=".json,application/json">
+<small role="status" id="resultado"></small>
+</details>
 <a href="fotos.html">Imagens do jogo</a></form>
-<dialog id="transferir">
-<strong>Sincronizar perfil</strong>
-<p id="aviso" role="status"></p>
-<section id="opcoes">
-<button id="enviar">Enviar deste aparelho</button>
-<input id="codigo" placeholder="Código do outro aparelho" aria-label="Código do outro aparelho" autocomplete="off" maxlength="22">
-<button id="receber">Receber aqui</button>
-<hr>
-<button id="backup">Preparar cópia protegida</button>
-<button id="importar">Abrir cópia protegida</button>
-<input type="file" hidden id="arquivo" accept=".json,application/json">
 </section>
-<button hidden id="partilhar">Compartilhar cópia</button>
-<button hidden id="baixar">Baixar cópia</button>
-<button id="voltar">Voltar ao login</button>
-</dialog></section>
 <div id="virar">BH • A ÚLTIMA NOITE<br><br>Gire o celular para jogar na horizontal.</div>
 		<canvas id="canvas">
 			Your browser does not support the canvas tag.
@@ -272,7 +262,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
   function aplicar() {
     if (!pendente || document.hidden || document.body.classList.contains('em-jogo')) return;
     const form = document.querySelector('#perfil');
-    if (document.querySelector("#transferir")?.open || digitando || !form || form.senha.value || form.contains(document.activeElement)) return;
+    if (document.querySelector("#recuperacao")?.open || digitando || !form || form.senha.value || form.contains(document.activeElement)) return;
     pendente = false;
     location.reload();
   }
@@ -284,7 +274,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
         ultima = Date.now();
         await registro.update();
       }
-      if (document.querySelector("#transferir")?.open || digitando || document.body.classList.contains('em-jogo')) return;
+      if (document.querySelector("#recuperacao")?.open || digitando || document.body.classList.contains('em-jogo')) return;
       const resposta = await fetch(new URL('index.html', escopo), {cache:'no-store'});
       if (!resposta.ok) return;
       const html = await resposta.text();
@@ -292,7 +282,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
       if (!pacote || typeof window.jogarBH !== 'function') return;
       const atual = /"mainPack"\s*:\s*"([^"]+\.pck)"/.exec(window.jogarBH.toString())?.[1];
       const versao = html.match(/<script src="perfil[.]js[?]v=([a-zA-Z0-9_-]+)"/)?.[1];
-      if (atual && (pacote !== atual || (versao && versao !== 'sync1'))) {
+      if (atual && (pacote !== atual || (versao && versao !== 'login2'))) {
         const chave = 'bh:atualizacao:' + pacote + versao;
         if (Date.now() - Number(sessionStorage.getItem(chave) || 0) < 60000) return;
         sessionStorage.setItem(chave, String(Date.now()));
@@ -428,7 +418,7 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
  }
  launch();
 }());
-		}</script><script src="radio.js"></script><script src="perfil.js?v=sync1"></script><script defer src="sincronizar.js?v=1"></script>
+		}</script><script src="radio.js"></script><script src="perfil.js?v=login2"></script><script defer src="recuperar.js"></script>
 	<script>(() => {
  const form=document.querySelector('#perfil'), key='bh:retomar:3';
  window.bhPerfil='guest';
