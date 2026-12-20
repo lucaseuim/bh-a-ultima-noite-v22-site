@@ -241,83 +241,96 @@ if (iosBH) {
   ajustarCanvas();
   let resizeBH; window.addEventListener("resize",()=>{clearTimeout(resizeBH);resizeBH=setTimeout(ajustarCanvas,220)}, { passive: true });
 }
-const engine = new Engine(GODOT_CONFIG);
-
 (function () {
-	const statusOverlay = document.getElementById('status');
-	const statusProgress = document.getElementById('status-progress');
-	const statusNotice = document.getElementById('status-notice');
-
-	let initializing = true;
-	let statusMode = '';
-
-	function setStatusMode(mode) {
-		if (statusMode === mode || !initializing) {
-			return;
-		}
-		if (mode === 'hidden') {
-			statusOverlay.remove();
-			initializing = false;
-			return;
-		}
-		statusOverlay.style.visibility = 'visible';
-		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
-		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
-		statusMode = mode;
-	}
-
-	function setStatusNotice(text) {
-		while (statusNotice.lastChild) {
-			statusNotice.removeChild(statusNotice.lastChild);
-		}
-		const lines = text.split('\n');
-		lines.forEach((line) => {
-			statusNotice.appendChild(document.createTextNode(line));
-			statusNotice.appendChild(document.createElement('br'));
-		});
-	}
-
-	function displayFailureNotice(err) {
-		console.error(err);
-		if (err instanceof Error) {
-			setStatusNotice(err.message);
-		} else if (typeof err === 'string') {
-			setStatusNotice(err);
-		} else {
-			setStatusNotice('An unknown error occurred.');
-		}
-		setStatusMode('notice');
-        const btn=document.createElement('button');
-        btn.textContent=window.bhLer?.()?'Tentar retomar':'Tentar novamente';
-        btn.style.cssText='margin-top:12px;padding:10px 18px;border-radius:8px;font:inherit';
-        btn.onclick=()=>location.reload();
-        statusNotice.append(btn);
-		initializing = false;
-	}
-
-	const missing = Engine.getMissingFeatures({
-		threads: GODOT_THREADS_ENABLED,
-	});
-
-	if (missing.length !== 0) {
-		// A versão Web sem threads não precisa reinstalar o cache para iniciar.
-        displayFailureNotice("Não foi possível iniciar o jogo. Recurso indisponível neste navegador: "+missing.join(", "));
-	} else {
-		setStatusMode('progress');
-		engine.startGame({
-			'onProgress': function (current, total) {
-				if (current > 0 && total > 0) {
-					statusProgress.value = current;
-					statusProgress.max = total;
-				} else {
-					statusProgress.removeAttribute('value');
-					statusProgress.removeAttribute('max');
-				}
-			},
-		}).then(() => {
-			setStatusMode('hidden');
-		}, displayFailureNotice);
-	}
+ const overlay=document.getElementById('status');
+ const progress=document.getElementById('status-progress');
+ const notice=document.getElementById('status-notice');
+ overlay.style.visibility='visible';
+ overlay.style.zIndex='10001';
+ notice.style.cssText='display:block;position:relative;z-index:1;max-width:34em;max-height:75vh;overflow:auto;touch-action:pan-y;white-space:pre-line';
+ notice.setAttribute('role','status');
+ progress.style.display='block';
+ progress.style.zIndex='2';
+ let timer, last=-1, finished=false;
+ function message(text,action,label){
+  notice.textContent=text;
+  if(!action)return;
+  const button=document.createElement('button');
+  button.textContent=label;
+  button.style.cssText='display:block;margin:12px auto 0;padding:12px 18px;border-radius:8px;font:inherit';
+  button.onclick=()=>{button.disabled=true;action()};
+  notice.append(button);
+ }
+ function retry(){
+  if(finished)return;
+  finished=true;
+  location.reload();
+ }
+ function fail(text){
+  if(finished)return;
+  clearTimeout(timer);
+  progress.style.display='none';
+  message(text,retry,'Reabrir jogo');
+ }
+ function watch(){
+  clearTimeout(timer);
+  timer=setTimeout(()=>{
+   if(!finished)message('O carregamento parou de avançar. Você pode aguardar ou tentar de novo.',retry,'Reabrir jogo');
+  },45000);
+ }
+ // Sonda pequena e descartável. O Godot cria o contexto definitivo no canvas do jogo.
+ function supports3D(){
+  const probe=document.createElement('canvas');
+  probe.width=probe.height=1;
+  let gl;
+  try{
+   gl=probe.getContext('webgl2',{antialias:false,preserveDrawingBuffer:false});
+   return !!gl && !gl.isContextLost();
+  }catch{return false}
+  finally{try{gl?.getExtension('WEBGL_lose_context')?.loseContext()}catch{}}
+ }
+ async function start(){
+  message('Verificando os gráficos 3D…');
+  if(typeof Engine!=='function' || !Engine.isFetchAvailable() || !Engine.isSecureContext() ||
+     typeof DecompressionStream==='undefined' || typeof WebAssembly==='undefined'){
+   fail('Não foi possível carregar o motor 3D. Confira a conexão e abra o endereço HTTPS em um navegador atualizado.');
+   return;
+  }
+  if(!supports3D()){
+   await new Promise(resolve=>setTimeout(resolve,900));
+   if(!supports3D()){
+    progress.style.display='none';
+    message('O navegador não conseguiu ativar o WebGL 2. Feche outras abas com jogos e tente novamente. Se continuar, abra o jogo em um navegador com suporte a WebGL 2.',()=>{
+     progress.style.display='block';
+     launch();
+    },'Testar gráficos novamente');
+    return;
+   }
+  }
+  message('Carregando o jogo…');
+  watch();
+  const engine=new Engine(GODOT_CONFIG);
+  await engine.startGame({onProgress(current,total){
+   if(finished || current<=last)return;
+   last=current;
+   watch();
+   if(total>0){
+    progress.max=total;
+    progress.value=current;
+    message(current>=total?'Preparando a cidade…':'Carregando o jogo • '+Math.floor(100*current/total)+'%');
+   }
+  }});
+  clearTimeout(timer);
+  finished=true;
+  overlay.remove();
+ }
+ function launch(){
+  start().catch(error=>{
+   console.error(error);
+   fail('Não foi possível iniciar o jogo. Verifique a conexão e tente novamente. Se o erro persistir, feche outras abas para liberar memória.');
+  });
+ }
+ launch();
 }());
 		}</script><script src="radio.js"></script><script src="perfil.js?v=719ee73a65"></script>
 	<script>(() => {
