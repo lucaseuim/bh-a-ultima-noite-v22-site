@@ -58,7 +58,7 @@ async function abrir(nome,senha,novo,opcional=false,inicial=0){
  }
  const conta=JSON.parse(raw||'null')
  if(novo&&conta)throw Error('Esse nome já existe neste dispositivo.')
- if(!novo&&!conta){if(opcional)return null;throw Error('Perfil ausente neste navegador. Use Sincronizar no aparelho original.')}
+ if(!novo&&!conta){if(opcional)return null;throw Error('Perfil não encontrado neste navegador. Confira o nome e use o navegador do aparelho onde jogou.')}
  const sal=conta?.sal||bytes(16),key=await chave(senha,sal)
  let xp=inicial
  if(novo) await gravar(id,key,sal,xp)
@@ -80,10 +80,47 @@ async function abrir(nome,senha,novo,opcional=false,inicial=0){
   return tarefa
  }}
 }
+async function nomesLocais(){
+ const prefixo='bh:perfil:', nomes=new Set()
+ function incluir(k){
+  if(typeof k==='string'&&k.startsWith(prefixo)){
+   const nome=k.slice(prefixo.length)
+   if(nome.length>=3&&nome.length<=32)nomes.add(nome)
+  }
+ }
+ try{for(let i=0;i<localStorage.length;i++)incluir(localStorage.key(i))}catch{}
+ try{
+  const db=await perfilDB()
+  try{
+   const keys=await new Promise((resolve,reject)=>{
+    const req=db.transaction('perfis','readonly').objectStore('perfis').getAllKeys()
+    req.onsuccess=()=>resolve(req.result)
+    req.onerror=()=>reject(req.error)
+   })
+   keys.forEach(incluir)
+  }finally{db.close()}
+ }catch{}
+ return [...nomes]
+}
 function iniciarPerfil(){
  const f=document.querySelector('#perfil'),msg=document.querySelector('#msg')
  let novo=false,ocupado=false
- try{if(!f.nome.value)f.nome.value=localStorage.getItem('bh:ultimo-perfil')||''}catch{}
+ let anterior=''
+ try{anterior=localStorage.getItem('bh:ultimo-perfil')||''}catch{}
+ let editou=false
+ f.nome.addEventListener('input',()=>{editou=true})
+ nomesLocais().then(nomes=>{
+  const lista=document.querySelector('#perfis-salvos')
+  if(!lista)return
+  for(const nome of nomes){
+   const item=document.createElement('option')
+   item.value=nome===anterior.toLowerCase()?anterior:nome
+   lista.append(item)
+  }
+  if(editou||novo||ocupado||f.nome.value)return
+  if(nomes.includes(anterior.toLowerCase()))f.nome.value=anterior
+  else if(nomes.length===1)f.nome.value=nomes[0]
+ })
  f.troca.onclick=()=>{
   if(ocupado)return
   novo=!novo
