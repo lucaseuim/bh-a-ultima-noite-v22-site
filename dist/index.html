@@ -193,56 +193,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
 
 
 
-<script id="bh-recovery">(() => {
-  const canvas = document.getElementById("canvas");
-  const retryKey = "bh:retry";
-  const nativeAlert = window.alert.bind(window);
-  let lost = false, timer = null;
-  const lastRetry = () => {
-    try { return Number(sessionStorage.getItem(retryKey)) || 0; }
-    catch { return 0; }
-  };
-  const recover = () => {
-    try { sessionStorage.setItem(retryKey, String(Date.now())); } catch {}
-    const f=document.querySelector?.('#perfil');
-    if(!f && window.bhPerfil && window.bhPerfil!=='guest'){
-      try{sessionStorage.setItem('bh:login-retorno',window.bhPerfil.slice(2))}catch{}
-    }
-    location.reload();
-  };
-  function contextLost(event) {
-    event?.preventDefault();
-    if (lost) return;
-    lost = true;
-    window.bhContextLost = true;
-    const saved = !!window.bhLer?.();
-    window.bhCongelar?.();
-    const automatic = saved && Date.now() - lastRetry() > 300000;
-    const dlg = document.createElement("dialog");
-    const label = document.createElement("p");
-    const btn = document.createElement("button");
-    dlg.style.cssText = "max-width:min(340px,80vw);background:#151b26;color:white;border:1px solid #677080;border-radius:12px;padding:22px;font:16px system-ui";
-    dlg.oncancel = e => e.preventDefault();
-    label.textContent = automatic ? "Recuperando sua partida do último ponto salvo…" :
-      saved ? "A renderização foi interrompida. Seu último ponto salvo está disponível." :
-      "A renderização foi interrompida antes de salvar. Tente reabrir o jogo.";
-    btn.textContent = saved ? (window.bhPerfil==="guest"?"Continuar partida salva":"Entrar e continuar partida") : "Reabrir jogo";
-    btn.style.cssText = "padding:12px 18px;border-radius:10px;font:inherit";
-    btn.onclick = () => { clearTimeout(timer); btn.disabled = true; recover(); };
-    dlg.append(label, btn);
-    document.body.append(dlg);
-    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
-    if (automatic) timer = setTimeout(() => btn.click(), 1800);
-  }
-  // Godot Compatibility can emit this native alert while its GL context is invalid.
-  // Keep all unrelated alerts, particularly profile/storage errors.
-  window.alert = (message) => {
-    if (/webgl context lost/i.test(String(message))) { contextLost(); return; }
-    nativeAlert(message);
-  };
-  canvas?.addEventListener("webglcontextlost", contextLost, {capture:true, passive:false});
-})();
-</script>
+
 <script id="atualizar-atalho">
 (() => {
   try {
@@ -302,11 +253,61 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
   document.addEventListener('focusout', () => setTimeout(aplicar, 0));
 })();
 </script>
+<script id="bh-recovery">(() => {
+  const canvas = document.getElementById("canvas");
+  const retryKey = "bh:retry";
+  const nativeAlert = window.alert.bind(window);
+  let lost = false, timer = null;
+  const lastRetry = () => {
+    try { return Number(sessionStorage.getItem(retryKey)) || 0; }
+    catch { return 0; }
+  };
+  const recover = () => {
+    try { sessionStorage.setItem(retryKey, String(Date.now())); } catch {}
+    const f=document.querySelector?.('#perfil');
+    if(!f && window.bhPerfil && window.bhPerfil!=='guest'){
+      try{sessionStorage.setItem('bh:login-retorno',window.bhPerfil.slice(2))}catch{}
+    }
+    location.reload();
+  };
+  function contextLost(event) {
+    event?.preventDefault();
+    if (lost) return;
+    lost = true;
+    window.bhContextLost = true;
+    const saved = !!window.bhLer?.();
+    window.bhCongelar?.();
+    const automatic = saved && Date.now() - lastRetry() > 300000;
+    const dlg = document.createElement("dialog");
+    const label = document.createElement("p");
+    const btn = document.createElement("button");
+    dlg.style.cssText = "max-width:min(340px,80vw);background:#151b26;color:white;border:1px solid #677080;border-radius:12px;padding:22px;font:16px system-ui";
+    dlg.oncancel = e => e.preventDefault();
+    label.textContent = automatic ? "Recuperando sua partida do último ponto salvo…" :
+      saved ? "A renderização foi interrompida. Seu último ponto salvo está disponível." :
+      "A renderização foi interrompida antes de salvar. Tente reabrir o jogo.";
+    btn.textContent = saved ? (window.bhPerfil==="guest"?"Continuar partida salva":"Entrar e continuar partida") : "Reabrir jogo";
+    btn.style.cssText = "padding:12px 18px;border-radius:10px;font:inherit";
+    btn.onclick = () => { clearTimeout(timer); btn.disabled = true; recover(); };
+    dlg.append(label, btn);
+    document.body.append(dlg);
+    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
+    if (automatic) timer = setTimeout(() => btn.click(), 1800);
+  }
+  // Godot Compatibility can emit this native alert while its GL context is invalid.
+  // Keep all unrelated alerts, particularly profile/storage errors.
+  window.alert = (message) => {
+    if (/webgl context lost/i.test(String(message))) { contextLost(); return; }
+    nativeAlert(message);
+  };
+  canvas?.addEventListener("webglcontextlost", contextLost, {capture:true, passive:false});
+})();
+</script>
 <script src="index.js"></script>
 		<script>
 window.jogarBH=function(){
 document.body.classList.add('em-jogo');
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-5ba600dfdeb651d0.pck","experimentalVK":false,"fileSizes":{"bh-5ba600dfdeb651d0.pck":37579964,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-db36377c179dc211.pck","experimentalVK":false,"fileSizes":{"bh-db36377c179dc211.pck":37584428,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
 const GODOT_THREADS_ENABLED = false;
 const canvasBH = document.getElementById("canvas");
 const iosBH = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
