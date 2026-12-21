@@ -79,7 +79,8 @@ async function abrir(nome,senha,novo,opcional=false,inicial=0){
   try{localStorage.setItem(id,raw)}catch{}
   fila=copiaPerfil(id,raw).catch(()=>{})
  }
- return {xp,salvar:v=>{
+ const dono=await vinculoLucas(id,key)
+ return {xp,dono,salvar:v=>{
   const tarefa=fila.then(()=>gravar(id,key,sal,v))
   fila=tarefa.catch(()=>{})
   return tarefa
@@ -107,8 +108,33 @@ async function nomesLocais(){
  }catch{}
  return [...nomes]
 }
+let conviteDono=''
+if(typeof location!=='undefined' && /^#ativar=[0-9a-f]{24}$/.test(location.hash)){
+ conviteDono=location.hash.slice(8)
+ history.replaceState(history.state,'',location.pathname+location.search)
+}
+async function vinculoLucas(id,key){
+ if(id!=='bh:perfil:lucas')return ''
+ const ref='bh:teste:acesso:'+id
+ const additionalData=enc.encode(ref)
+ const validar=async codigo=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(codigo))),n=>n.toString(16).padStart(2,'0')).join('')==='11cbeca99aa3745ea9356bab86855543f335434c8b85c6671aa44541e540b69b'
+ if(conviteDono && await validar(conviteDono)){
+  const iv=bytes(12)
+  const dados=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData},key,enc.encode(conviteDono))
+  localStorage.setItem(ref,JSON.stringify({iv:Array.from(iv),dados:Array.from(new Uint8Array(dados))}))
+  conviteDono=''
+ }
+ try{
+  const item=JSON.parse(localStorage.getItem(ref))
+  if(!item)return ''
+  const aberto=await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(item.iv),additionalData},key,new Uint8Array(item.dados))
+  const codigo=new TextDecoder().decode(aberto)
+  return await validar(codigo)?codigo:''
+ }catch{return ''}
+}
 function iniciarPerfil(){
  const f=document.querySelector('#perfil'),msg=document.querySelector('#msg')
+ if(conviteDono){f.nome.value='Lucas';msg.textContent='Entre como Lucas para vincular a Devoradora neste navegador.'}
  let novo=false,ocupado=false
  let anterior=''
  try{anterior=localStorage.getItem('bh:ultimo-perfil')||''}catch{}
@@ -137,9 +163,8 @@ function iniciarPerfil(){
  }
  function iniciar(conta,nome=''){
   window.bhPerfil=nome?'p:'+nome.trim().toLowerCase():'guest'
-  if(window.bhPerfil==='p:lucas'){
-   try{if(localStorage.getItem('bh:modelo:p:lucas')===null)localStorage.setItem('bh:modelo:p:lucas','625')}catch{}
-  }
+  window.bhDono=window.bhPerfil==='p:lucas'?conta.dono||'':''
+  conviteDono=''
   if(nome)try{localStorage.setItem('bh:ultimo-perfil',nome);navigator.storage?.persist?.().catch(()=>{})}catch{}
   window.bhXP=conta.xp
   window.bhSalvar=xp=>{
@@ -159,6 +184,7 @@ function iniciarPerfil(){
   try{
    const nome=f.nome.value.trim()
    if(nome.length<3)throw Error('Digite pelo menos 3 caracteres no nome.')
+   if(conviteDono && nome.toLowerCase()!=='lucas')throw Error('Use o perfil Lucas para ativar a Devoradora.')
    iniciar(await abrir(nome,f.senha.value,novo),nome)
   }catch(err){
    msg.textContent=err.message
