@@ -260,19 +260,22 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
 
 
 
+
 <script id="bh-recovery">(() => {
   const canvas = document.getElementById("canvas");
   const retryKey = "bh:retry";
   const nativeAlert = window.alert.bind(window);
-  let lost = false, timer = null;
+  let lost = false, timer = null, reloading = false, automatic = false;
   const lastRetry = () => {
     try { return Number(sessionStorage.getItem(retryKey)) || 0; }
     catch { return 0; }
   };
   const recover = () => {
+    if (reloading) return;
+    reloading = true;
+    clearTimeout(timer);
     try { sessionStorage.setItem(retryKey, String(Date.now())); } catch {}
-    const f=document.querySelector?.('#perfil');
-    if(!f && window.bhPerfil && window.bhPerfil!=='guest'){
+    if(typeof window.bhPerfil === 'string' && window.bhPerfil.startsWith('p:')){
       try{sessionStorage.setItem('bh:login-retorno',window.bhPerfil.slice(2))}catch{}
     }
     location.reload();
@@ -282,9 +285,11 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
     if (lost) return;
     lost = true;
     window.bhContextLost = true;
-    const saved = !!window.bhLer?.();
-    window.bhCongelar?.();
-    const automatic = saved && Date.now() - lastRetry() > 300000;
+    let saved = false;
+    try { saved = !!window.bhLer?.(); } catch {}
+    try { window.bhCongelar?.(); } catch {}
+    automatic = saved && Date.now() - lastRetry() > 300000;
+    console.info("BH_CONTEXT_LOST", {saved, automatic});
     const dlg = document.createElement("dialog");
     const label = document.createElement("p");
     const btn = document.createElement("button");
@@ -299,8 +304,18 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
     dlg.append(label, btn);
     document.body.append(dlg);
     if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
-    if (automatic) timer = setTimeout(() => btn.click(), 1800);
+    scheduleRecovery();
   }
+  function scheduleRecovery() {
+    clearTimeout(timer);
+    if (lost && automatic && !reloading && !document.hidden) {
+      timer = setTimeout(() => { if (!document.hidden) recover(); }, 1800);
+    }
+  }
+  document.addEventListener("visibilitychange", scheduleRecovery);
+  canvas?.addEventListener("webglcontextrestored", () => {
+    if (lost) console.info("BH_CONTEXT_RESTORED: checkpoint recovery required");
+  });
   // Godot Compatibility can emit this native alert while its GL context is invalid.
   // Keep all unrelated alerts, particularly profile/storage errors.
   window.alert = (message) => {
@@ -309,12 +324,14 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
   };
   canvas?.addEventListener("webglcontextlost", contextLost, {capture:true, passive:false});
 })();
+
+
 </script>
 <script src="index.js"></script>
 		<script>
 window.jogarBH=function(){
 document.body.classList.add('em-jogo');
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-fa55a2d1bdd6b7ee.pck","experimentalVK":false,"fileSizes":{"bh-fa55a2d1bdd6b7ee.pck":37610104,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-41af2c507708751f.pck","experimentalVK":false,"fileSizes":{"bh-41af2c507708751f.pck":37611688,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
 const GODOT_THREADS_ENABLED = false;
 const canvasBH = document.getElementById("canvas");
 const iosBH = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
