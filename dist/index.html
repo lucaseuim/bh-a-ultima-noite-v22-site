@@ -336,7 +336,7 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
   canvasBH.style.setProperty("width", "100vw", "important");
   canvasBH.style.setProperty("height", "100vh", "important");
   // A/B do Safari: só muda o buffer WebGL, não a cena ou os controles.
-  const testeGrafico = iosBH ? new URLSearchParams(location.search).get("teste-grafico") : null;
+  const testeGrafico = iosBH ? (new URLSearchParams(location.search).get("teste-grafico") || "nitido") : null;
   const ajustarCanvas = () => {
     const { width, height } = canvasBH.getBoundingClientRect();
     if (width < 1 || height < 1) return;
