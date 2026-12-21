@@ -186,6 +186,8 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
 
 
 
+<meta name="bh-interface" content="amigos-1">
+<button type="button" id="nova-versao" hidden style="position:fixed;right:16px;bottom:16px;z-index:10002;border:0;border-radius:10px;padding:12px 18px;font:600 16px system-ui;color:#15120f;background:#ffbf80">Atualizar jogo</button>
 <script id="atualizar-atalho">
 (() => {
   try {
@@ -196,37 +198,56 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
       history.replaceState(history.state, '', new URL('./', atual).href + atual.hash);
     }
   } catch (_) {}
-  if (!('serviceWorker' in navigator)) return;
   const sw = navigator.serviceWorker;
+  const botao = document.getElementById('nova-versao');
+  const emJogo = () => document.body.classList.contains('em-jogo');
+  let ultimaConsulta = 0;
+  botao.addEventListener('click', () => {
+    if (pendente && window.bhNoMenu) location.reload();
+  });
+  window.bhMenuAtualizacoes = noMenu => {
+    window.bhNoMenu = noMenu;
+    botao.hidden = !(noMenu && pendente);
+    if (noMenu) verificar();
+  };
   let registro, pendente = false, verificando = false, ultima = 0;
   const escopo = new URL('./', location.href);
   let digitando = false;
   document.querySelector("#perfil")?.addEventListener("input", () => { digitando = true; });
   function aplicar() {
-    if (!pendente || document.hidden || document.body.classList.contains('em-jogo')) return;
+    if (!pendente || document.hidden) return;
+    if (emJogo()) {
+      botao.hidden = !window.bhNoMenu;
+      return;
+    }
     const form = document.querySelector('#perfil');
     if (digitando || !form || form.senha.value || form.contains(document.activeElement)) return;
     pendente = false;
     location.reload();
   }
-  async function verificar() {
-    if (verificando || document.hidden || !navigator.onLine) return;
+  async function verificar(forcar=false) {
+    if (verificando || document.hidden || navigator.onLine === false || (emJogo() && !window.bhNoMenu)) return;
+    if (!forcar && Date.now()-ultimaConsulta < 15000) return;
+    ultimaConsulta = Date.now();
     verificando = true;
     try {
       if (registro && Date.now() - ultima > 60000) {
         ultima = Date.now();
         await registro.update();
       }
-      if (digitando || document.body.classList.contains('em-jogo')) return;
+      if (!emJogo() && digitando) return;
       const resposta = await fetch(new URL('index.html', escopo), {cache:'no-store'});
       if (!resposta.ok) return;
       const html = await resposta.text();
       const pacote = /"mainPack"\s*:\s*"([^"]+\.pck)"/.exec(html)?.[1];
       if (!pacote || typeof window.jogarBH !== 'function') return;
       const atual = /"mainPack"\s*:\s*"([^"]+\.pck)"/.exec(window.jogarBH.toString())?.[1];
-      const versao = html.match(/<script src="perfil[.]js[?]v=([a-zA-Z0-9_-]+)"/)?.[1];
-      if (atual && (pacote !== atual || (versao && versao !== 'login5'))) {
-        const chave = 'bh:atualizacao:' + pacote + versao;
+      const versao = /<meta name="bh-interface" content="([^"]+)"/.exec(html)?.[1];
+      const perfil = /<script src="(perfil[.]js[^"]*)"/.exec(html)?.[1];
+      const mudou = versao && versao !== document.querySelector('meta[name="bh-interface"]')?.content;
+      const mudouPerfil = perfil && perfil !== document.querySelector('script[src^="perfil.js"]')?.getAttribute('src');
+      if (atual && (pacote !== atual || mudou || mudouPerfil)) {
+        const chave = 'bh:atualizacao:' + pacote + versao + perfil;
         if (Date.now() - Number(sessionStorage.getItem(chave) || 0) < 60000) return;
         sessionStorage.setItem(chave, String(Date.now()));
         pendente = true;
@@ -236,12 +257,14 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
       // Sem rede, manter a sessão e os recursos disponíveis.
     } finally { verificando = false; }
   }
-  sw.register(new URL('index.service.worker.js', escopo), {scope:escopo.href, updateViaCache:'none'})
+  sw?.register(new URL('index.service.worker.js', escopo), {scope:escopo.href, updateViaCache:'none'})
     .then(r => { registro = r; ultima = Date.now(); }).catch(() => {});
-  sw.addEventListener('controllerchange', verificar);
-  window.addEventListener('pageshow', e => { if (e.persisted) verificar(); });
-  window.addEventListener('online', verificar);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) verificar(); });
+  sw?.addEventListener('controllerchange', () => verificar(true));
+  window.addEventListener('pageshow', e => verificar(e.persisted));
+  window.addEventListener('focus', () => verificar());
+  setInterval(() => verificar(), 240000);
+  window.addEventListener('online', () => verificar(true));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { aplicar(); verificar(true); } });
   document.addEventListener('focusout', () => setTimeout(aplicar, 0));
 })();
 </script>
@@ -336,8 +359,8 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
   GODOT_CONFIG.canvasResizePolicy = 0;
   canvasBH.style.setProperty("width", "100vw", "important");
   canvasBH.style.setProperty("height", "100vh", "important");
-  // A/B do Safari: só muda o buffer WebGL, não a cena ou os controles.
-  const testeGrafico = iosBH ? (new URLSearchParams(location.search).get("teste-grafico") || "nitido") : null;
+  // Limitar pixels da interface separadamente da resolução adaptativa do cenário.
+  const testeGrafico = new URLSearchParams(location.search).get("teste-grafico") || "nitido";
   const ajustarCanvas = () => {
     const { width, height } = canvasBH.getBoundingClientRect();
     if (width < 1 || height < 1) return;
@@ -347,9 +370,9 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
     if (testeGrafico === "nitido") {
       escala = Math.max(escalaBase, Math.min(
         window.devicePixelRatio || 1,
-        1.2,
-        1120 / ladoMaior,
-        Math.sqrt(450000 / (width * height))
+        1.35,
+        1280 / ladoMaior,
+        Math.sqrt(640000 / (width * height))
       ));
     } else if (testeGrafico === "leve") {
       escala *= 0.84;
@@ -357,6 +380,8 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
     const arredondar = escala === escalaBase ? Math.round : Math.floor;
     const w = Math.max(1, arredondar(width * escala));
     const h = Math.max(1, arredondar(height * escala));
+    // A primeira imagem 3D mantém o orçamento anterior de pixels nos celulares.
+    window.bhEscalaCena = Math.max(.75, Math.min(1, Math.sqrt((iosBH ? 450000 : 480000)/(w*h))));
     if (canvasBH.width !== w) canvasBH.width = w;
     if (canvasBH.height !== h) canvasBH.height = h;
   };
