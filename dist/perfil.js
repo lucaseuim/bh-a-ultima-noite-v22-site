@@ -56,9 +56,14 @@ async function abrir(nome,senha,novo,opcional=false,inicial=0){
   if(err?.message?.includes('ocupado')||err?.message?.includes('Tempo esgotado'))throw err
   if(!novo)throw Error('Não foi possível consultar os perfis neste navegador. Tente novamente.')
  }
- const conta=JSON.parse(raw||'null')
+ let conta
+ try{conta=JSON.parse(raw||'null')}catch{
+  try{conta=JSON.parse(await copiaPerfil(id)||'null')}catch{}
+  if(!conta)throw Error('Cópia local danificada. Use a ajuda para entrar.')
+  raw=JSON.stringify(conta)
+ }
  if(novo&&conta)throw Error('Esse nome já existe neste dispositivo.')
- if(!novo&&!conta){if(opcional)return null;throw Error('Perfil não encontrado neste navegador. Confira o nome e use o navegador do aparelho onde jogou.')}
+ if(!novo&&!conta){if(opcional)return null;throw Object.assign(Error('Perfil ausente aqui. Confira o nome ou transfira a cópia do aparelho antigo. Não crie outro perfil para recuperar seu progresso.'),{ausente:true})}
  const sal=conta?.sal||bytes(16),key=await chave(senha,sal)
  let xp=inicial
  if(novo) await gravar(id,key,sal,xp)
@@ -108,7 +113,7 @@ function iniciarPerfil(){
  let anterior=''
  try{anterior=localStorage.getItem('bh:ultimo-perfil')||''}catch{}
  let editou=false
- f.nome.addEventListener('input',()=>{editou=true})
+ f.nome.addEventListener('input',()=>{editou=true;document.getElementById("salvarArquivo").hidden=false;msg.textContent=""})
  nomesLocais().then(nomes=>{
   const lista=document.querySelector('#perfis-salvos')
   if(!lista)return
@@ -155,7 +160,16 @@ function iniciarPerfil(){
    const nome=f.nome.value.trim()
    if(nome.length<3)throw Error('Digite pelo menos 3 caracteres no nome.')
    iniciar(await abrir(nome,f.senha.value,novo),nome)
-  }catch(err){msg.textContent=err.message;ocupado=false}
+  }catch(err){
+   msg.textContent=err.message
+   ocupado=false
+   if(err.ausente){
+    const ajuda=document.getElementById('recuperacao')
+    ajuda.open=true
+    document.getElementById('salvarArquivo').hidden=true
+    document.getElementById('lerArquivo').focus()
+   }
+  }
  }
 }
 if(typeof document!=='undefined')iniciarPerfil()

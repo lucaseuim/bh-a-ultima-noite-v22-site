@@ -41,7 +41,7 @@ async function pack(name,password,suffix=''){
 async function restore(name,password,raw,suffix='',active=()=>true){
  let data
  try{
-  if(raw.length>500000)throw Error()
+  if(typeof raw!=="string"||raw.length>500000)throw Error()
   const obj=JSON.parse(raw),decode=x=>Uint8Array.from(atob(x),c=>c.charCodeAt(0))
   const iv=decode(obj.iv),salt=decode(obj.salt)
   if(obj.bh!==1||iv.length!==12||salt.length!==16)throw Error()
@@ -79,12 +79,14 @@ async function processFile(file){
   if(file){
    if(file.size>500000)throw Error('Arquivo inválido.')
    if(await restore(name,password,await file.text())){
+    if(!f.isConnected)return
     if(f.senha.autocomplete==='new-password'){
      f.troca.disabled=false;f.troca.click();f.senha.value=password
     }
     $('recuperacao').open=false
     $('msg').textContent='Perfil recuperado. Toque em Entrar.'
     status.textContent=''
+    queueMicrotask(()=>{if(f.isConnected)f.requestSubmit()})
    }else status.textContent='Recuperação cancelada.'
   }else{
    const raw=await pack(name,password)
