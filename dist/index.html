@@ -335,12 +335,27 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
   GODOT_CONFIG.canvasResizePolicy = 0;
   canvasBH.style.setProperty("width", "100vw", "important");
   canvasBH.style.setProperty("height", "100vh", "important");
+  // A/B do Safari: só muda o buffer WebGL, não a cena ou os controles.
+  const testeGrafico = iosBH ? new URLSearchParams(location.search).get("teste-grafico") : null;
   const ajustarCanvas = () => {
     const { width, height } = canvasBH.getBoundingClientRect();
     if (width < 1 || height < 1) return;
-    const escala = Math.min(1, (iosBH ? 960 : 1152) / Math.max(width, height));
-    const w = Math.round(width * escala);
-    const h = Math.round(height * escala);
+    const ladoMaior = Math.max(width, height);
+    const escalaBase = Math.min(1, (iosBH ? 960 : 1152) / ladoMaior);
+    let escala = escalaBase;
+    if (testeGrafico === "nitido") {
+      escala = Math.max(escalaBase, Math.min(
+        window.devicePixelRatio || 1,
+        1.2,
+        1120 / ladoMaior,
+        Math.sqrt(450000 / (width * height))
+      ));
+    } else if (testeGrafico === "leve") {
+      escala *= 0.84;
+    }
+    const arredondar = escala === escalaBase ? Math.round : Math.floor;
+    const w = Math.max(1, arredondar(width * escala));
+    const h = Math.max(1, arredondar(height * escala));
     if (canvasBH.width !== w) canvasBH.width = w;
     if (canvasBH.height !== h) canvasBH.height = h;
   };
