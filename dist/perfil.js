@@ -59,11 +59,11 @@ async function abrir(nome,senha,novo,opcional=false,inicial=0){
  let conta
  try{conta=JSON.parse(raw||'null')}catch{
   try{conta=JSON.parse(await copiaPerfil(id)||'null')}catch{}
-  if(!conta)throw Error('Cópia local danificada. Use a ajuda para entrar.')
+  if(!conta)throw Error('Cópia local danificada. Preserve os dados do outro aparelho.')
   raw=JSON.stringify(conta)
  }
  if(novo&&conta)throw Error('Esse nome já existe neste dispositivo.')
- if(!novo&&!conta){if(opcional)return null;throw Object.assign(Error('Perfil ausente aqui. Confira o nome ou transfira a cópia do aparelho antigo. Não crie outro perfil para recuperar seu progresso.'),{ausente:true})}
+ if(!novo&&!conta){if(opcional)return null;throw Error('Perfil local ausente. Confira o nome e abra o jogo no navegador onde criou o perfil. Não apague os dados do aparelho antigo.')}
  const sal=conta?.sal||bytes(16),key=await chave(senha,sal)
  let xp=inicial
  if(novo) await gravar(id,key,sal,xp)
@@ -113,7 +113,7 @@ function iniciarPerfil(){
  let anterior=''
  try{anterior=localStorage.getItem('bh:ultimo-perfil')||''}catch{}
  let editou=false
- f.nome.addEventListener('input',()=>{editou=true;document.getElementById("salvarArquivo").hidden=false;msg.textContent=""})
+ f.nome.addEventListener('input',()=>{editou=true;msg.textContent=""})
  nomesLocais().then(nomes=>{
   const lista=document.querySelector('#perfis-salvos')
   if(!lista)return
@@ -163,12 +163,7 @@ function iniciarPerfil(){
   }catch(err){
    msg.textContent=err.message
    ocupado=false
-   if(err.ausente){
-    const ajuda=document.getElementById('recuperacao')
-    ajuda.open=true
-    document.getElementById('salvarArquivo').hidden=true
-    document.getElementById('lerArquivo').focus()
-   }
+
   }
  }
 }

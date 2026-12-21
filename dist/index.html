@@ -136,8 +136,6 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
 #msg{color:#ffcb85;min-height:1.1em}
 #perfil div{display:flex;gap:8px}
 #perfil div button{flex:1;font-size:14px}
-#recuperacao{font-size:14px;color:#ffd49c;cursor:pointer}
-#recuperacao button{margin-top:6px;padding:8px}
 #perfil a{color:#ffd49c;font-size:14px;margin-top:4px}
 #virar{display:none}
 @media(max-width:760px){#entrada{grid-template-columns:1fr;align-content:safe center;background-image:linear-gradient(180deg,rgba(3,8,15,.22),rgba(3,8,15,.72)),url(menu-praca-sete.png);background-position:56% center;padding:20px;gap:16px}#titulo{font-size:clamp(42px,11vw,66px)}#titulo small{font-size:10px;margin-bottom:10px}#intro p,#marcos{display:none}#perfil{width:min(410px,100%);padding:16px;gap:8px}#perfil header strong{font-size:20px}}
@@ -147,20 +145,14 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
 <section id="entrada"><div id="intro"><div id="titulo"><small>BELO HORIZONTE • MINAS GERAIS</small>BH<br>A ÚLTIMA<br>NOITE</div><p>A chuva cai sobre a Praça Sete. Sobreviva à noite no coração de Belo Horizonte.</p><div id="marcos"><span>Praça Sete</span><span>Modo solo</span><span>30 s para se preparar</span></div></div>
 <form id="perfil">
 <header><small>CONTINUE SUA NOITE</small><strong>Entre na cidade</strong></header>
-<small>Seu perfil fica neste navegador. Mudou de celular? Use a ajuda abaixo.</small>
+<small>Perfis locais ficam no navegador em que foram criados.</small>
 <datalist id="perfis-salvos"></datalist>
 <input list="perfis-salvos" name="nome" placeholder="Nome de jogador" aria-label="Nome de jogador" autocomplete="username" required minlength="3" maxlength="32">
 <input name="senha" type="password" placeholder="Senha" aria-label="Senha" autocomplete="current-password" required minlength="8" maxlength="128">
 <span id="msg" role="status"></span>
 <button name="acessar">Entrar</button>
 <div><button name="troca" type="button">Criar perfil</button><button name="visita" type="button">Jogar como convidado</button></div>
-<details id="recuperacao"><summary>Ajuda para entrar</summary>
-<small>Preencha nome e senha acima. No celular antigo, salve a cópia. Transfira BH-perfil.json em particular para este celular. Use apenas sua própria cópia.</small>
-<button type="button" id="salvarArquivo">Celular antigo · Salvar cópia</button>
-<button type="button" id="lerArquivo">Neste celular · Restaurar e entrar</button>
-<input type="file" hidden id="copiaLocal" accept=".json,application/json">
-<small role="status" id="resultado"></small>
-</details>
+
 <a href="fotos.html">Imagens do jogo</a></form>
 </section>
 <div id="virar">BH • A ÚLTIMA NOITE<br><br>Gire o celular para jogar na horizontal.</div>
@@ -213,7 +205,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
   function aplicar() {
     if (!pendente || document.hidden || document.body.classList.contains('em-jogo')) return;
     const form = document.querySelector('#perfil');
-    if (document.querySelector("#recuperacao")?.open || digitando || !form || form.senha.value || form.contains(document.activeElement)) return;
+    if (digitando || !form || form.senha.value || form.contains(document.activeElement)) return;
     pendente = false;
     location.reload();
   }
@@ -225,7 +217,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
         ultima = Date.now();
         await registro.update();
       }
-      if (document.querySelector("#recuperacao")?.open || digitando || document.body.classList.contains('em-jogo')) return;
+      if (digitando || document.body.classList.contains('em-jogo')) return;
       const resposta = await fetch(new URL('index.html', escopo), {cache:'no-store'});
       if (!resposta.ok) return;
       const html = await resposta.text();
@@ -233,7 +225,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
       if (!pacote || typeof window.jogarBH !== 'function') return;
       const atual = /"mainPack"\s*:\s*"([^"]+\.pck)"/.exec(window.jogarBH.toString())?.[1];
       const versao = html.match(/<script src="perfil[.]js[?]v=([a-zA-Z0-9_-]+)"/)?.[1];
-      if (atual && (pacote !== atual || (versao && versao !== 'login3'))) {
+      if (atual && (pacote !== atual || (versao && versao !== 'login5'))) {
         const chave = 'bh:atualizacao:' + pacote + versao;
         if (Date.now() - Number(sessionStorage.getItem(chave) || 0) < 60000) return;
         sessionStorage.setItem(chave, String(Date.now()));
@@ -445,11 +437,10 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
  }
  launch();
 }());
-		}</script><script src="radio.js"></script><script src="perfil.js?v=login3"></script><script defer src="recuperar.js?v=3"></script>
+		}</script><script src="radio.js"></script><script src="perfil.js?v=login5"></script>
 	<script>(() => {
  const form=document.querySelector('#perfil'), key='bh:retomar:3';
  window.bhPerfil='guest';
- form.addEventListener('submit',()=>{window.bhPerfil='p:'+form.nome.value.trim().toLowerCase()},true);
  form.visita.addEventListener('click',()=>{window.bhPerfil='guest'},true);
  function ler(){
   const owner=window.bhPerfil;

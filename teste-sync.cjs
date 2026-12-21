@@ -10,7 +10,6 @@ function device(){
  c.el.perfil={nome:{value:'Lucas'},senha:{value:'senha-de-teste'}}
  c.el.msg={}
  Object.assign(c,{setTimeout,clearTimeout,AbortController})
- vm.runInContext(source('recuperar').replace('const $=','Object.assign(window,{pack,restore});const $='),c)
  return c
 }
 async function test(){
@@ -21,28 +20,14 @@ async function test(){
  a.localStorage.length=1
  a.localStorage.key=()=> 'bh:perfil:lucas'
  assert.deepEqual(Array.from(await a.nomesLocais()),['lucas'])
- const raw=await a.pack(n,p)
- assert(!raw.includes('lucas'))
- await assert.rejects(b.restore(n,'errada123',raw))
- await assert.rejects(b.restore('Outro',p,raw))
- await assert.rejects(b.restore(n,p,raw.slice(0,-5)))
- assert.equal(b.db.size,0)
- await b.restore('lucas',p,raw)
- assert.equal((await b.abrir(n,p,false)).xp,500)
- assert.equal(b.localStorage.getItem(k),'625')
- assert.equal(JSON.parse(b.localStorage.getItem(game)).data,'YQ==')
- await (await b.abrir(n,p,false)).salvar(800)
- b.localStorage.setItem(game,JSON.stringify({time:Date.now(),data:'Yg==',owner:'p:lucas',online:false}))
- const direct=await a.pack(n,p,':BH:ABCD')
- await assert.rejects(b.restore(n,p,direct,':BH:WXYZ'))
- await b.restore(n,p,direct,':BH:ABCD')
- assert.equal((await b.abrir(n,p,false)).xp,800)
- assert.equal(JSON.parse(b.localStorage.getItem(game)).data,'Yg==')
- const c=device()
- await c.abrir(n,'diferente',true,false,26)
- await assert.rejects(c.restore(n,p,raw))
- assert.equal((await c.abrir(n,'diferente',false)).xp,26)
- console.log('PASS transferência, senha, perfil, conflito, código, XP, modelo, partida')
+ assert.equal((await a.abrir('lucas',p,false)).xp,500)
+ await assert.rejects(a.abrir(n,'incorreta123',false))
+ await assert.rejects(b.abrir(n,p,false))
+ a.localStorage.setItem('bh:perfil:lucas','{')
+ assert.equal((await a.abrir(n,p,false)).xp,500)
+ assert(!fs.existsSync('dist/recuperar.js'))
+ assert(!/type=['"]file|recuperar\.js|copiaLocal/.test(fs.readFileSync('dist/index.html','utf8')))
+ console.log('PASS perfil local, senha, isolamento, recuperação interna e remoção de arquivos')
 }
 test().catch(e=>{console.error(e);process.exitCode=1})
 const page=fs.readFileSync('dist/index.html','utf8').split('<script id="atualizar-atalho">')[1].split('</script>')[0]
