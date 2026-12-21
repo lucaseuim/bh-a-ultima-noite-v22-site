@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, viewport-fit=cover, user-scalable=no, initial-scale=1.0">
+		<title>TESTE • BH — A Última Noite</title>
+        <script>
+        // Adiantar somente o motor durante o login. Respeitar a economia de dados.
+        if (!navigator.connection?.saveData) {
+          const motorBH=document.createElement('link');
+          motorBH.rel='preload';
+          motorBH.as='fetch';
+          motorBH.crossOrigin='anonymous';
+          motorBH.href='motor.bin';
+          document.head.appendChild(motorBH);
+        }
+        </script>
+		<style>
+html, body, #canvas {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+body {
+	color: white;
+	background-color: black;
+	overflow: hidden;
+	touch-action: none;
+}
+
+#canvas {
+	display: block;
+}
+
+#canvas:focus {
+	outline: none;
+}
+
+#status, #status-splash, #status-progress {
+	position: absolute;
+	left: 0;
+	right: 0;
+}
+
+#status, #status-splash {
+	top: 0;
+	bottom: 0;
+}
+
+#status {
+	background-color: #242424;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	visibility: hidden;
+}
+
+#status-splash {
+	max-height: 100%;
+	max-width: 100%;
+	margin: auto;
+}
+
+#status-splash.show-image--false {
+	display: none;
+}
+
+#status-splash.fullsize--true {
+	height: 100%;
+	width: 100%;
+	object-fit: contain;
+}
+
+#status-splash.use-filter--false {
+	image-rendering: pixelated;
+}
+
+#status-progress, #status-notice {
+	display: none;
+}
+
+#status-progress {
+	bottom: 10%;
+	width: 50%;
+	margin: 0 auto;
+}
+
+#status-notice {
+	background-color: #5b3943;
+	border-radius: 0.5rem;
+	border: 1px solid #9b3943;
+	color: #e0e0e0;
+	font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
+	line-height: 1.3;
+	margin: 0 2rem;
+	overflow: hidden;
+	padding: 1rem;
+	text-align: center;
+	z-index: 1;
+}
+		</style>
+		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png"/>
+<link rel="manifest" href="index.manifest.json">
+
+	<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Última Noite">
+<meta name="theme-color" content="#0c1421">
+<link rel="preload" as="image" href="menu-praca-sete.png">
+<style>
+html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-select:none; -webkit-touch-callout:none}
+#virar {display:none}
+@media (orientation:portrait) {
+#virar {display:grid;position:fixed;inset:0;z-index:999;background:#0c1421;color:#ffe6c2;place-content:center;text-align:center;font:600 20px system-ui;padding:24px}
+}
+</style><script>window.bhFirebaseApiKey="AIzaSyAJWTiwQ1svpsbmsTIOcEwNshJUxBNMRIw";</script></head>
+	<body><style>
+#entrada{position:fixed;z-index:9999;inset:0;box-sizing:border-box;background:linear-gradient(90deg,rgba(4,9,16,.86) 0%,rgba(4,9,16,.55) 45%,rgba(4,9,16,.16) 100%),url(menu-praca-sete.png) center 56%/cover;display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,390px);align-items:center;gap:clamp(22px,5vw,88px);padding:clamp(22px,5vw,78px);font:16px system-ui;overflow:auto;touch-action:pan-y}
+#titulo{font-weight:900;line-height:.94;font-size:clamp(48px,8.2vw,112px);letter-spacing:-.055em;text-shadow:0 4px 24px #000;max-width:750px}
+#titulo small{display:block;font-size:12px;line-height:1.4;letter-spacing:.22em;color:#ffd694;margin-bottom:20px}
+#intro p{font-size:clamp(15px,1.6vw,20px);line-height:1.5;color:#e5e8ed;max-width:470px;text-shadow:0 2px 12px #000}
+#marcos{display:flex;gap:9px;flex-wrap:wrap;margin-top:22px}
+#marcos span{border:1px solid #e7d7bd55;background:#08111bb5;color:#f4e8d7;border-radius:999px;padding:7px 12px;font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+#perfil{box-sizing:border-box;display:grid;gap:11px;width:min(390px,90vw);padding:24px;background:rgba(8,15,24,.82);border:1px solid #d9e2ef35;border-radius:16px;box-shadow:0 24px 90px #0009;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+#perfil header{display:grid;gap:6px;margin-bottom:5px}
+#perfil header small{font-size:11px;letter-spacing:.2em;color:#ffc783}
+#perfil header strong{font-size:23px}
+#perfil input,#perfil button{box-sizing:border-box;width:100%;font:inherit;border:1px solid #657284;background:#101b28ed;color:white;padding:12px;border-radius:8px;min-width:0}
+#perfil input:focus{outline:2px solid #f4bd79;outline-offset:1px}
+#perfil button{cursor:pointer;font-weight:650;touch-action:manipulation}
+#perfil button[name=acessar]{background:#f4bd79;color:#1b1110;border:0}
+#perfil small,#msg{font-size:13px;line-height:1.4;color:#cdd9e6}
+#msg{color:#ffcb85;min-height:1.1em}
+#perfil div{display:flex;gap:8px}
+#perfil div button{flex:1;font-size:14px}
+#perfil a{color:#ffd49c;font-size:14px;margin-top:4px}
+#virar{display:none}
+@media(max-width:760px){#entrada{grid-template-columns:1fr;align-content:safe center;background-image:linear-gradient(180deg,rgba(3,8,15,.22),rgba(3,8,15,.72)),url(menu-praca-sete.png);background-position:56% center;padding:20px;gap:16px}#titulo{font-size:clamp(42px,11vw,66px)}#titulo small{font-size:10px;margin-bottom:10px}#intro p,#marcos{display:none}#perfil{width:min(410px,100%);padding:16px;gap:8px}#perfil header strong{font-size:20px}}
+@media(max-height:540px) and (orientation:landscape){#entrada{padding:12px 4vw;gap:20px}#titulo{font-size:clamp(42px,9vh,70px)}#titulo small{margin-bottom:8px}#intro p,#marcos{display:none}#perfil{padding:14px;gap:7px}#perfil header strong{font-size:18px}#perfil input,#perfil button{padding:8px}}
+@media(orientation:portrait){.em-jogo #virar{display:grid;position:fixed;inset:0;z-index:10000;background:#0c1421;color:#ffe6c2;place-content:center;text-align:center;font:600 20px system-ui;padding:24px}}
+</style>
+<section id="entrada"><div id="intro"><div id="titulo"><small>BELO HORIZONTE • MINAS GERAIS</small>BH<br>A ÚLTIMA<br>NOITE</div><p>A chuva cai sobre a Praça Sete. Sobreviva à noite no coração de Belo Horizonte.</p><div id="marcos"><span>Praça Sete</span><span>Modo solo</span><span>30 s para se preparar</span></div></div>
+<form id="perfil">
+<header><small>CONTINUE SUA NOITE</small><strong>Entre na cidade</strong></header>
+<small>Perfis locais ficam no navegador em que foram criados.</small>
+<datalist id="perfis-salvos"></datalist>
+<input list="perfis-salvos" name="nome" placeholder="Nome de jogador" aria-label="Nome de jogador" autocomplete="username" required minlength="3" maxlength="32">
+<input name="senha" type="password" placeholder="Senha" aria-label="Senha" autocomplete="current-password" required minlength="8" maxlength="128">
+<span id="msg" role="status"></span>
+<button name="acessar">Entrar</button>
+<div><button name="troca" type="button">Criar perfil</button><button name="visita" type="button">Jogar como convidado</button></div>
+
+<a href="fotos.html">Imagens do jogo</a></form>
+</section>
+<div id="virar">BH • A ÚLTIMA NOITE<br><br>Gire o celular para jogar na horizontal.</div>
+		<canvas id="canvas">
+			Your browser does not support the canvas tag.
+		</canvas>
+
+		<noscript>
+			Your browser does not support JavaScript.
+		</noscript>
+
+		<div id="status">
+			<img id="status-splash" class="show-image--true fullsize--true use-filter--true" src="index.png" alt="">
+			<progress id="status-progress"></progress>
+			<div id="status-notice"></div>
+		</div>
+
+		
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<meta name="bh-interface" content="amigos-1">
+<button type="button" id="nova-versao" hidden style="position:fixed;right:16px;bottom:16px;z-index:10002;border:0;border-radius:10px;padding:12px 18px;font:600 16px system-ui;color:#15120f;background:#ffbf80">Atualizar jogo</button>
+<script id="atualizar-atalho">
+(() => {
+  try {
+    const atual = new URL(location.href);
+    if (/\/(index[.]html)?$/.test(atual.pathname) &&
+        [...atual.searchParams.keys()].every(k => /^(v|versao|version|build|atalho|cache|rev)$/i.test(k)) &&
+        (atual.search || atual.pathname.endsWith('/index.html'))) {
+      history.replaceState(history.state, '', new URL('./', atual).href + atual.hash);
+    }
+  } catch (_) {}
+  const sw = navigator.serviceWorker;
+  const botao = document.getElementById('nova-versao');
+  const emJogo = () => document.body.classList.contains('em-jogo');
+  let ultimaConsulta = 0;
+  botao.addEventListener('click', () => {
+    if (pendente && window.bhNoMenu) location.reload();
+  });
+  window.bhMenuAtualizacoes = noMenu => {
+    window.bhNoMenu = noMenu;
+    botao.hidden = !(noMenu && pendente);
+    if (noMenu) verificar();
+  };
+  let registro, pendente = false, verificando = false, ultima = 0;
+  const escopo = new URL('./', location.href);
+  let digitando = false;
+  document.querySelector("#perfil")?.addEventListener("input", () => { digitando = true; });
+  function aplicar() {
+    if (!pendente || document.hidden) return;
+    if (emJogo()) {
+      botao.hidden = !window.bhNoMenu;
+      return;
+    }
+    const form = document.querySelector('#perfil');
+    if (digitando || !form || form.senha.value || form.contains(document.activeElement)) return;
+    pendente = false;
+    location.reload();
+  }
+  async function verificar(forcar=false) {
+    if (verificando || document.hidden || navigator.onLine === false || (emJogo() && !window.bhNoMenu)) return;
+    if (!forcar && Date.now()-ultimaConsulta < 15000) return;
+    ultimaConsulta = Date.now();
+    verificando = true;
+    try {
+      if (registro && Date.now() - ultima > 60000) {
+        ultima = Date.now();
+        await registro.update();
+      }
+      if (!emJogo() && digitando) return;
+      const resposta = await fetch(new URL('index.html', escopo), {cache:'no-store'});
+      if (!resposta.ok) return;
+      const html = await resposta.text();
+      const pacote = /"mainPack"\s*:\s*"([^"]+\.pck)"/.exec(html)?.[1];
+      if (!pacote || typeof window.jogarBH !== 'function') return;
+      const atual = /"mainPack"\s*:\s*"([^"]+\.pck)"/.exec(window.jogarBH.toString())?.[1];
+      const versao = /<meta name="bh-interface" content="([^"]+)"/.exec(html)?.[1];
+      const perfil = /<script src="(perfil[.]js[^"]*)"/.exec(html)?.[1];
+      const mudou = versao && versao !== document.querySelector('meta[name="bh-interface"]')?.content;
+      const mudouPerfil = perfil && perfil !== document.querySelector('script[src^="perfil.js"]')?.getAttribute('src');
+      if (atual && (pacote !== atual || mudou || mudouPerfil)) {
+        const chave = 'bh:teste:atualizacao:' + pacote + versao + perfil;
+        if (Date.now() - Number(sessionStorage.getItem(chave) || 0) < 60000) return;
+        sessionStorage.setItem(chave, String(Date.now()));
+        pendente = true;
+        aplicar();
+      }
+    } catch (_) {
+      // Sem rede, manter a sessão e os recursos disponíveis.
+    } finally { verificando = false; }
+  }
+  sw?.register(new URL('index.service.worker.js', escopo), {scope:escopo.href, updateViaCache:'none'})
+    .then(r => { registro = r; ultima = Date.now(); }).catch(() => {});
+  sw?.addEventListener('controllerchange', () => verificar(true));
+  window.addEventListener('pageshow', e => verificar(e.persisted));
+  window.addEventListener('focus', () => verificar());
+  setInterval(() => verificar(), 240000);
+  window.addEventListener('online', () => verificar(true));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { aplicar(); verificar(true); } });
+  document.addEventListener('focusout', () => setTimeout(aplicar, 0));
+})();
+</script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<script id="bh-recovery">(() => {
+  const canvas = document.getElementById("canvas");
+  const retryKey = "bh:teste:retry";
+  const nativeAlert = window.alert.bind(window);
+  let lost = false, timer = null, reloading = false, automatic = false;
+  const lastRetry = () => {
+    try { return Number(sessionStorage.getItem(retryKey)) || 0; }
+    catch { return 0; }
+  };
+  const recover = () => {
+    if (reloading) return;
+    reloading = true;
+    clearTimeout(timer);
+    try { sessionStorage.setItem(retryKey, String(Date.now())); } catch {}
+    if(typeof window.bhPerfil === 'string' && window.bhPerfil.startsWith('p:')){
+      try{sessionStorage.setItem('bh:teste:login-retorno',window.bhPerfil.slice(2))}catch{}
+    }
+    location.reload();
+  };
+  function contextLost(event) {
+    event?.preventDefault();
+    if (lost) return;
+    lost = true;
+    window.bhContextLost = true;
+    let saved = false;
+    try { saved = !!window.bhLer?.(); } catch {}
+    try { window.bhCongelar?.(); } catch {}
+    automatic = saved && Date.now() - lastRetry() > 300000;
+    console.info("BH_CONTEXT_LOST", {saved, automatic});
+    if (automatic) { scheduleRecovery(); return; }
+    const dlg = document.createElement("div");
+    const label = document.createElement("p");
+    const btn = document.createElement("button");
+    dlg.style.cssText = "position:fixed;z-index:12000;left:50%;bottom:7%;transform:translateX(-50%);width:80vw;max-width:min(340px,80vw);background:#151b26;color:white;border:1px solid #677080;border-radius:12px;padding:22px;font:16px system-ui";
+    dlg.oncancel = e => e.preventDefault();
+    label.textContent = automatic ? "Recuperando sua partida do último ponto salvo…" :
+      saved ? "Partida salva. Toque para retomar." :
+      "A renderização foi interrompida antes de salvar. Tente reabrir o jogo.";
+    btn.textContent = saved ? (window.bhPerfil==="guest"?"Continuar partida salva":"Entrar e continuar partida") : "Reabrir jogo";
+    btn.style.cssText = "padding:12px 18px;border-radius:10px;font:inherit";
+    btn.onclick = () => { clearTimeout(timer); btn.disabled = true; recover(); };
+    dlg.append(label, btn);
+    document.body.append(dlg);
+    dlg.setAttribute("role","status");
+    scheduleRecovery();
+  }
+  function scheduleRecovery() {
+    clearTimeout(timer);
+    if (lost && automatic && !reloading && !document.hidden) {
+      timer = setTimeout(() => { if (!document.hidden) recover(); }, 350);
+    }
+  }
+  document.addEventListener("visibilitychange", scheduleRecovery);
+  canvas?.addEventListener("webglcontextrestored", () => {
+    if (lost) console.info("BH_CONTEXT_RESTORED: checkpoint recovery required");
+  });
+  // Godot Compatibility can emit this native alert while its GL context is invalid.
+  // Keep all unrelated alerts, particularly profile/storage errors.
+  window.alert = (message) => {
+    if (/webgl context lost/i.test(String(message))) { contextLost(); return; }
+    nativeAlert(message);
+  };
+  canvas?.addEventListener("webglcontextlost", contextLost, {capture:true, passive:false});
+})();
+
+
+</script>
+<script src="index.js"></script>
+		<script>
+window.jogarBH=function(){
+document.body.classList.add('em-jogo');
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-2c60c5c04e5e7736.pck","experimentalVK":false,"fileSizes":{"bh-2c60c5c04e5e7736.pck":37649756,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
+const GODOT_THREADS_ENABLED = false;
+const canvasBH = document.getElementById("canvas");
+const iosBH = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+// O teclado precisa de um campo HTML real: o canvas não abre o teclado sozinho.
+if (iosBH) GODOT_CONFIG.experimentalVK = true;
+if (iosBH || /Android/i.test(navigator.userAgent)) {
+  GODOT_CONFIG.canvasResizePolicy = 0;
+  canvasBH.style.setProperty("width", "100vw", "important");
+  canvasBH.style.setProperty("height", "100vh", "important");
+  // Limitar pixels da interface separadamente da resolução adaptativa do cenário.
+  const testeGrafico = new URLSearchParams(location.search).get("teste-grafico") || "nitido";
+  const ajustarCanvas = () => {
+    const { width, height } = canvasBH.getBoundingClientRect();
+    if (width < 1 || height < 1) return;
+    const ladoMaior = Math.max(width, height);
+    const escalaBase = Math.min(1, (iosBH ? 960 : 1152) / ladoMaior);
+    let escala = escalaBase;
+    if (testeGrafico === "nitido") {
+      escala = Math.max(escalaBase, Math.min(
+        window.devicePixelRatio || 1,
+        1.35,
+        1280 / ladoMaior,
+        Math.sqrt(640000 / (width * height))
+      ));
+    } else if (testeGrafico === "leve") {
+      escala *= 0.84;
+    }
+    const arredondar = escala === escalaBase ? Math.round : Math.floor;
+    const w = Math.max(1, arredondar(width * escala));
+    const h = Math.max(1, arredondar(height * escala));
+    // A primeira imagem 3D mantém o orçamento anterior de pixels nos celulares.
+    window.bhEscalaCena = Math.max(.75, Math.min(1, Math.sqrt((iosBH ? 450000 : 480000)/(w*h))));
+    if (canvasBH.width !== w) canvasBH.width = w;
+    if (canvasBH.height !== h) canvasBH.height = h;
+  };
+  ajustarCanvas();
+  let resizeBH; window.addEventListener("resize",()=>{clearTimeout(resizeBH);resizeBH=setTimeout(ajustarCanvas,220)}, { passive: true });
+}
+(function () {
+ const overlay=document.getElementById('status');
+ const progress=document.getElementById('status-progress');
+ const notice=document.getElementById('status-notice');
+ overlay.style.visibility='visible';
+ overlay.style.zIndex='10001';
+ notice.style.cssText='display:block;position:relative;z-index:1;max-width:34em;max-height:75vh;overflow:auto;touch-action:pan-y;white-space:pre-line';
+ notice.setAttribute('role','status');
+ progress.style.display='block';
+ progress.style.zIndex='2';
+ let timer, last=-1, finished=false;
+ function message(text,action,label){
+  notice.textContent=text;
+  if(!action)return;
+  const button=document.createElement('button');
+  button.textContent=label;
+  button.style.cssText='display:block;margin:12px auto 0;padding:12px 18px;border-radius:8px;font:inherit';
+  button.onclick=()=>{button.disabled=true;action()};
+  notice.append(button);
+ }
+ function retry(){
+  if(finished)return;
+  finished=true;
+  location.reload();
+ }
+ function fail(text){
+  if(finished)return;
+  clearTimeout(timer);
+  progress.style.display='none';
+  message(text,retry,'Reabrir jogo');
+ }
+ function watch(){
+  clearTimeout(timer);
+  timer=setTimeout(()=>{
+   if(!finished)message('O carregamento parou de avançar. Você pode aguardar ou tentar de novo.',retry,'Reabrir jogo');
+  },45000);
+ }
+ // Sonda pequena e descartável. O Godot cria o contexto definitivo no canvas do jogo.
+ function supports3D(){
+  const probe=document.createElement('canvas');
+  probe.width=probe.height=1;
+  let gl;
+  try{
+   gl=probe.getContext('webgl2',{antialias:false,preserveDrawingBuffer:false});
+   return !!gl && !gl.isContextLost();
+  }catch{return false}
+  finally{try{gl?.getExtension('WEBGL_lose_context')?.loseContext()}catch{}}
+ }
+ async function start(){
+  message('Verificando os gráficos 3D…');
+  if(typeof Engine!=='function' || !Engine.isFetchAvailable() || !Engine.isSecureContext() ||
+     typeof DecompressionStream==='undefined' || typeof WebAssembly==='undefined'){
+   fail('Não foi possível carregar o motor 3D. Confira a conexão e abra o endereço HTTPS em um navegador atualizado.');
+   return;
+  }
+  if(!supports3D()){
+   await new Promise(resolve=>setTimeout(resolve,900));
+   if(!supports3D()){
+    progress.style.display='none';
+    message('O navegador não conseguiu ativar o WebGL 2. Feche outras abas com jogos e tente novamente. Se continuar, abra o jogo em um navegador com suporte a WebGL 2.',()=>{
+     progress.style.display='block';
+     launch();
+    },'Testar gráficos novamente');
+    return;
+   }
+  }
+  message('Carregando o jogo…');
+  watch();
+  const engine=new Engine(GODOT_CONFIG);
+  await engine.startGame({onProgress(current,total){
+   if(finished || current<=last)return;
+   last=current;
+   watch();
+   if(total>0){
+    progress.max=total;
+    progress.value=current;
+    message(current>=total?'Preparando a cidade…':'Carregando o jogo • '+Math.floor(100*current/total)+'%');
+   }
+  }});
+  clearTimeout(timer);
+  finished=true;
+  overlay.remove();
+ }
+ function launch(){
+  start().catch(error=>{
+   console.error(error);
+   fail('Não foi possível iniciar o jogo. Verifique a conexão e tente novamente. Se o erro persistir, feche outras abas para liberar memória.');
+  });
+ }
+ launch();
+}());
+		}</script><script src="radio.js"></script><script src="perfil.js?v=login5"></script>
+	<script>(() => {
+ const form=document.querySelector('#perfil'), key='bh:teste:retomar:3';
+ window.bhPerfil='guest';
+ form.visita.addEventListener('click',()=>{window.bhPerfil='guest'},true);
+ function ler(){
+  const owner=window.bhPerfil;
+  let best=null;
+  for(const type of ['sessionStorage','localStorage']){
+   if(type==='localStorage' && owner==='guest')continue;
+   try{
+    const loja=window[type];
+    let raw=loja.getItem(key+':'+owner);
+    if(!raw && type==='sessionStorage')raw=loja.getItem(key);
+    const s=JSON.parse(raw);
+    if(s && s.owner===owner && Date.now()-s.time<86400000 && typeof s.data==='string' && s.data.length>0 && s.data.length<=350000 && (!best||s.time>best.time))best=s;
+   }catch{}
+  }
+  return best;
+ }
+ window.bhLer=()=>ler()?.data||'';
+ window.bhSalvarJogo=(data,online)=>{
+  if(window.bhContextLost)return true;
+  if(!data||data.length>350000)return false;
+  const owner=window.bhPerfil, raw=JSON.stringify({data,online,time:Date.now(),owner});
+  let ok=false;
+  try{sessionStorage.setItem(key+':'+owner,raw);ok=true}catch{}
+  if(owner!=='guest')try{localStorage.setItem(key+':'+owner,raw);ok=true}catch{}
+  return ok;
+ };
+ window.bhFim=()=>{
+  if(window.bhContextLost)return;
+  try{
+   sessionStorage.removeItem(key+':'+window.bhPerfil);
+   sessionStorage.removeItem('bh:teste:retry');
+   if(JSON.parse(sessionStorage.getItem(key))?.owner===window.bhPerfil)sessionStorage.removeItem(key);
+  }catch{}
+  try{localStorage.removeItem(key+':'+window.bhPerfil)}catch{}
+ };
+ try{
+  const nome=sessionStorage.getItem('bh:teste:login-retorno');
+  if(nome){
+   form.nome.value=nome;
+   document.querySelector('#msg').textContent='Entre no mesmo perfil para continuar do ponto salvo.';
+   sessionStorage.removeItem('bh:teste:login-retorno');
+  }
+ }catch{}
+ window.bhProtecao=()=>{try{return Date.now()-Number(sessionStorage.getItem('bh:teste:retry'))<1800000}catch{return false}};
+ const s=ler();
+ if(s){
+  document.querySelector('#msg').textContent=s.owner==='guest'?'Partida de convidado salva nesta aba.':'Entre no mesmo perfil para recuperar a partida.';
+  if(s.owner==='guest' && window.bhProtecao()) setTimeout(()=>form.visita.click(),0);
+ }
+})();</script></body>
+</html>
