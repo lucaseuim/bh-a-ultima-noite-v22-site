@@ -358,6 +358,8 @@ const GODOT_THREADS_ENABLED = false;
 const canvasBH = document.getElementById("canvas");
 const iosBH = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+// O teclado precisa de um campo HTML real: o canvas não abre o teclado sozinho.
+if (iosBH) GODOT_CONFIG.experimentalVK = true;
 if (iosBH || /Android/i.test(navigator.userAgent)) {
   GODOT_CONFIG.canvasResizePolicy = 0;
   canvasBH.style.setProperty("width", "100vw", "important");
