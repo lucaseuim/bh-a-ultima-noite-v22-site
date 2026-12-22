@@ -283,6 +283,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
 
 
 
+
 <script id="bh-recovery">(() => {
   const canvas = document.getElementById("canvas");
   const retryKey = "bh:retry";
@@ -312,26 +313,27 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
     try { window.bhCongelar?.(); } catch {}
     automatic = saved && Date.now() - lastRetry() > 300000;
     console.info("BH_CONTEXT_LOST", {saved, automatic});
-    const dlg = document.createElement("dialog");
+    if (automatic) { scheduleRecovery(); return; }
+    const dlg = document.createElement("div");
     const label = document.createElement("p");
     const btn = document.createElement("button");
-    dlg.style.cssText = "max-width:min(340px,80vw);background:#151b26;color:white;border:1px solid #677080;border-radius:12px;padding:22px;font:16px system-ui";
+    dlg.style.cssText = "position:fixed;z-index:12000;left:50%;bottom:7%;transform:translateX(-50%);width:80vw;max-width:min(340px,80vw);background:#151b26;color:white;border:1px solid #677080;border-radius:12px;padding:22px;font:16px system-ui";
     dlg.oncancel = e => e.preventDefault();
     label.textContent = automatic ? "Recuperando sua partida do último ponto salvo…" :
-      saved ? "A renderização foi interrompida. Seu último ponto salvo está disponível." :
+      saved ? "Partida salva. Toque para retomar." :
       "A renderização foi interrompida antes de salvar. Tente reabrir o jogo.";
     btn.textContent = saved ? (window.bhPerfil==="guest"?"Continuar partida salva":"Entrar e continuar partida") : "Reabrir jogo";
     btn.style.cssText = "padding:12px 18px;border-radius:10px;font:inherit";
     btn.onclick = () => { clearTimeout(timer); btn.disabled = true; recover(); };
     dlg.append(label, btn);
     document.body.append(dlg);
-    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
+    dlg.setAttribute("role","status");
     scheduleRecovery();
   }
   function scheduleRecovery() {
     clearTimeout(timer);
     if (lost && automatic && !reloading && !document.hidden) {
-      timer = setTimeout(() => { if (!document.hidden) recover(); }, 1800);
+      timer = setTimeout(() => { if (!document.hidden) recover(); }, 350);
     }
   }
   document.addEventListener("visibilitychange", scheduleRecovery);
@@ -353,7 +355,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
 		<script>
 window.jogarBH=function(){
 document.body.classList.add('em-jogo');
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-b76ef7a27ce571c0.pck","experimentalVK":false,"fileSizes":{"bh-b76ef7a27ce571c0.pck":37649820,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-c0727bc2190b16ae.pck","experimentalVK":false,"fileSizes":{"bh-c0727bc2190b16ae.pck":53288600,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
 const GODOT_THREADS_ENABLED = false;
 const canvasBH = document.getElementById("canvas");
 const iosBH = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
