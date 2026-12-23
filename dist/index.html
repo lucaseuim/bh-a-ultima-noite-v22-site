@@ -369,7 +369,7 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
   canvasBH.style.setProperty("width", "100vw", "important");
   canvasBH.style.setProperty("height", "100vh", "important");
   // Limitar pixels da interface separadamente da resolução adaptativa do cenário.
-  const testeGrafico = new URLSearchParams(location.search).get("teste-grafico") || "nitido";
+  const testeGrafico = iosBH ? (new URLSearchParams(location.search).get("teste-grafico") || "base") : "base";
   const ajustarCanvas = () => {
     const { width, height } = canvasBH.getBoundingClientRect();
     if (width < 1 || height < 1) return;
@@ -381,7 +381,7 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
         window.devicePixelRatio || 1,
         1.35,
         1280 / ladoMaior,
-        Math.sqrt(640000 / (width * height))
+        Math.sqrt(450000 / (width * height))
       ));
     } else if (testeGrafico === "leve") {
       escala *= 0.84;
