@@ -467,7 +467,7 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
   watch();
   const engine=new Engine(GODOT_CONFIG);
   await engine.startGame({onProgress(current,total){
-   if(finished || current<=last)return;
+   if(finished || current===last)return;
    last=current;
    watch();
    if(total>0){
