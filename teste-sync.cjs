@@ -34,7 +34,9 @@ const page=fs.readFileSync('dist/index.html','utf8').split('<script id="atualiza
 const url='https://lucaseuim.github.io/bh-a-ultima-noite-v22-site/'
 for(const end of ['index.html','?v=20','index.html?versao=21','?sala=ABC123','']){
  let current=url+end
- vm.runInNewContext(page,{navigator:{},URL,location:{href:current},history:{replaceState:(s,t,next)=>current=next}})
+ const button={addEventListener(){}}
+ const document={getElementById:()=>button,querySelector:()=>null,addEventListener(){},hidden:false}
+ vm.runInNewContext(page,{navigator:{},URL,location:{href:current},history:{replaceState:(s,t,next)=>current=next},document,window:{addEventListener(){}},setInterval(){},setTimeout(){}})
  assert.equal(current,end.startsWith('?sala')?url+end:url)
 }
 console.log('PASS endereço único e preservação do convite')
