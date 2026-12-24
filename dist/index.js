@@ -142,6 +142,21 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
 		}), { headers: response.headers });
 	}
 
+	// Bound the time waiting for HTTP headers too. Body reads have their own watchdog.
+	function fetchHeaders(url, options) {
+		const controller = new AbortController();
+		let timer;
+		return Promise.race([
+			Promise.resolve().then(() => fetch(url, {...options, signal: controller.signal})),
+			new Promise((_, reject) => {
+				timer = setTimeout(() => {
+					reject(new Error('Servidor sem resposta por 45 segundos'));
+					controller.abort();
+				}, 45000);
+			}),
+		]).finally(() => clearTimeout(timer));
+	}
+
 	function loadFetch(file, tracker, fileSize, raw) {
 		const previousAttempt = !!tracker[file];
 		tracker[file] = {
@@ -151,7 +166,7 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
 		};
 		const motor = file.endsWith('index.wasm');
     const url = motor ? 'motor.bin' : file;
-    return fetch(previousAttempt ? url + '?bh-retry=' + Date.now() : url, previousAttempt ? {cache:'no-store'} : {}).then(function (response) {
+    return fetchHeaders(previousAttempt ? url + '?bh-retry=' + Date.now() : url, previousAttempt ? {cache:'no-store'} : {}).then(function (response) {
         if (motor && response.ok) response = new Response(response.body.pipeThrough(new DecompressionStream('gzip')), {headers:{'Content-Type':'application/wasm'}});
 			if (!response.ok) {
 				return Promise.reject(new Error(`Failed loading file '${file}'`));
