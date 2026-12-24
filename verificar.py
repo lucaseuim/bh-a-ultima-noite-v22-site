@@ -2,6 +2,7 @@
 import hashlib
 import json
 import re
+import subprocess
 from pathlib import Path
 
 root = Path(__file__).resolve().parent / "dist"
@@ -21,4 +22,5 @@ for name in ["motor.bin", "index.js", "perfil.js", "radio.js", "apple-touch-icon
 for path in root.rglob("*"):
     if path.is_symlink() or path.suffix.lower() in {".gd", ".tscn", ".blend", ".glb", ".zip", ".godot", ".pem"} or path.name.startswith(".env"):
         raise SystemExit(f"Arquivo indevido em dist {path}")
+subprocess.run(['node', str(root.parent / 'testes/perfil_copias.cjs')], check=True)
 print("Distribuição conferida", pack, len(data), "bytes")

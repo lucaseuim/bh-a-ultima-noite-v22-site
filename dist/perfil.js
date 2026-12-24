@@ -39,10 +39,14 @@ async function copiaPerfil(id,valor){
   tx.onerror=tx.onabort=()=>{clearTimeout(timer);reject(tx.error)}
  })}finally{db.close()}
 }
-async function gravar(id,key,sal,xp){
+// A revisão é metadado opcional: registros antigos sem revisão continuam válidos.
+function revisaoPerfil(conta){
+ return Number.isSafeInteger(conta?.rev)&&conta.rev>=0?conta.rev:0
+}
+async function gravar(id,key,sal,xp,rev){
  const iv=bytes(12)
  const dados=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(String(xp)))
- const registro=JSON.stringify({iv:[...iv],sal:[...sal],dados:[...new Uint8Array(dados)]})
+ const registro=JSON.stringify({iv:[...iv],sal:[...sal],dados:[...new Uint8Array(dados)],rev})
  let ok=false
  try{localStorage.setItem(id,registro);ok=true}catch{}
  try{await copiaPerfil(id,registro);ok=true}catch{}
@@ -50,37 +54,66 @@ async function gravar(id,key,sal,xp){
 }
 async function abrir(nome,senha,novo,opcional=false,inicial=0){
  const id='bh:perfil:'+nome.toLowerCase()
- let raw=null
- try{raw=localStorage.getItem(id)}catch{}
- if(!raw)try{raw=await copiaPerfil(id)}catch(err){
-  if(err?.message?.includes('ocupado')||err?.message?.includes('Tempo esgotado'))throw err
+ // Uma gravação pode ter chegado apenas a uma das duas cópias.
+ // Leia ambas antes de escolher; nunca copie dados de outro ID.
+ let local=null,backup=null,erroDB=null
+ try{local=localStorage.getItem(id)}catch{}
+ try{backup=await copiaPerfil(id)}catch(err){erroDB=err}
+ if(!local&&erroDB){
+  if(erroDB?.message?.includes('ocupado')||erroDB?.message?.includes('Tempo esgotado'))throw erroDB
   if(!novo)throw Error('Não foi possível consultar os perfis neste navegador. Tente novamente.')
  }
- let conta
- try{conta=JSON.parse(raw||'null')}catch{
-  try{conta=JSON.parse(await copiaPerfil(id)||'null')}catch{}
-  if(!conta)throw Error('Cópia local danificada. Preserve os dados do outro aparelho.')
-  raw=JSON.stringify(conta)
- }
- if(novo&&conta)throw Error('Esse nome já existe neste dispositivo.')
- if(!novo&&!conta){if(opcional)return null;throw Error('Perfil local ausente. Confira o nome e abra o jogo no navegador onde criou o perfil. Não apague os dados do aparelho antigo.')}
- const sal=conta?.sal||bytes(16),key=await chave(senha,sal)
- let xp=inicial
- if(novo) await gravar(id,key,sal,xp)
- else {
+ const ler=raw=>{
+  if(!raw)return null
   try{
-   const dados=await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(conta.iv)},key,new Uint8Array(conta.dados))
-   xp=Number(new TextDecoder().decode(dados))
-  }catch{throw Error('Senha incorreta ou perfil danificado.')}
+   const conta=JSON.parse(raw)
+   return conta&&Array.isArray(conta.sal)&&Array.isArray(conta.iv)&&Array.isArray(conta.dados)?conta:null
+  }catch{return null}
  }
- // A cópia de segurança não deve bloquear a entrada de um perfil autenticado.
- let fila=Promise.resolve()
- if(!novo){
-  try{localStorage.setItem(id,raw)}catch{}
-  fila=copiaPerfil(id,raw).catch(()=>{})
+ const fontes=[{raw:local,conta:ler(local)},{raw:backup,conta:ler(backup)}]
+ let sal,key,xp=inicial,rev=0,fila=Promise.resolve()
+ if(novo){
+  if(fontes.some(f=>f.conta))throw Error('Esse nome já existe neste dispositivo.')
+  if(local||backup)throw Error('Cópia local danificada. Preserve os dados do outro aparelho.')
+  sal=bytes(16)
+  key=await chave(senha,sal)
+  rev=Date.now()
+  await gravar(id,key,sal,xp,rev)
+ }else{
+  const candidatos=fontes.filter(f=>f.conta).sort((a,b)=>revisaoPerfil(b.conta)-revisaoPerfil(a.conta))
+  if(!candidatos.length){
+   if(local||backup)throw Error('Cópia local danificada. Preserve os dados do outro aparelho.')
+   if(opcional)return null
+   throw Error('Perfil local ausente. Confira o nome e abra o jogo no navegador onde criou o perfil. Não apague os dados do aparelho antigo.')
+  }
+  let escolhido=null
+  const vistos=new Set()
+  for(const f of candidatos){
+   if(vistos.has(f.raw))continue
+   vistos.add(f.raw)
+   try{
+    const k=await chave(senha,f.conta.sal)
+    const dados=await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(f.conta.iv)},k,new Uint8Array(f.conta.dados))
+    const valor=Number(new TextDecoder().decode(dados))
+    if(!Number.isFinite(valor))continue
+    escolhido=f;key=k;sal=f.conta.sal;xp=valor;rev=revisaoPerfil(f.conta)
+    break
+   }catch{}
+  }
+  if(!escolhido)throw Error('Senha incorreta ou perfil danificado.')
+  // Restaure ausências/corrupção e cópias comprovadamente antigas.
+  // Registros legados divergentes sem revisão não têm uma ordem conhecida:
+  // preserve ambas as cópias até a próxima gravação solicitada pelo jogo.
+  const podeRestaurar=f=>f.raw!==escolhido.raw&&(!f.conta||rev>revisaoPerfil(f.conta))
+  if(podeRestaurar(fontes[0]))try{localStorage.setItem(id,escolhido.raw)}catch{}
+  if(!erroDB&&podeRestaurar(fontes[1]))fila=copiaPerfil(id,escolhido.raw).catch(()=>{})
+  rev=Math.max(rev,...candidatos.map(f=>revisaoPerfil(f.conta)))
  }
  return {xp,salvar:v=>{
-  const tarefa=fila.then(()=>gravar(id,key,sal,v))
+  const tarefa=fila.then(()=>{
+   rev=Math.max(Date.now(),rev+1)
+   return gravar(id,key,sal,v,rev)
+  })
   fila=tarefa.catch(()=>{})
   return tarefa
  }}
