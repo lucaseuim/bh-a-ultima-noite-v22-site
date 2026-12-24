@@ -290,6 +290,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
 
 
 
+
 <script id="bh-recovery">(() => {
   const canvas = document.getElementById("canvas");
   const retryKey = "bh:retry";
@@ -361,7 +362,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
 		<script>
 window.jogarBH=function(){
 document.body.classList.add('em-jogo');
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-3330bd41e7aa38f1.pck","experimentalVK":false,"fileSizes":{"bh-3330bd41e7aa38f1.pck":53293768,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-12d6ec7df6404307.pck","experimentalVK":false,"fileSizes":{"bh-12d6ec7df6404307.pck":53294472,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
 const GODOT_THREADS_ENABLED = false;
 const canvasBH = document.getElementById("canvas");
 const iosBH = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
@@ -500,23 +501,37 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
  function ler(){
   const owner=window.bhPerfil;
   let best=null;
+  const considerar=raw=>{
+   try{
+    const s=JSON.parse(raw);
+    if(!s || s.owner!==owner || !Number.isFinite(s.time) || Date.now()-s.time>=86400000)return;
+    if(s.fim!==true && !(typeof s.data==='string' && s.data.length>0 && s.data.length<=350000))return;
+    if(!best || s.time>best.time || (s.time===best.time && s.fim===true && best.fim!==true))best=s;
+   }catch{}
+  };
   for(const type of ['sessionStorage','localStorage']){
    if(type==='localStorage' && owner==='guest')continue;
    try{
     const loja=window[type];
-    let raw=loja.getItem(key+':'+owner);
-    if(!raw && type==='sessionStorage')raw=loja.getItem(key);
-    const s=JSON.parse(raw);
-    if(s && s.owner===owner && Date.now()-s.time<86400000 && typeof s.data==='string' && s.data.length>0 && s.data.length<=350000 && (!best||s.time>best.time))best=s;
+    considerar(loja.getItem(key+':'+owner));
+    if(type==='sessionStorage')considerar(loja.getItem(key));
    }catch{}
   }
-  return best;
+  if(best)ultimoTempo.set(owner,Math.max(ultimoTempo.get(owner)||0,best.time));
+  return best?.fim===true?null:best;
+ }
+ const ultimoTempo=new Map();
+ function novoTempo(owner){
+  if(!ultimoTempo.has(owner))ler();
+  const t=Math.max(Date.now(),(ultimoTempo.get(owner)||0)+1);
+  ultimoTempo.set(owner,t);
+  return t;
  }
  window.bhLer=()=>ler()?.data||'';
  window.bhSalvarJogo=(data,online)=>{
   if(window.bhContextLost)return true;
   if(!data||data.length>350000)return false;
-  const owner=window.bhPerfil, raw=JSON.stringify({data,online,time:Date.now(),owner});
+  const owner=window.bhPerfil, raw=JSON.stringify({data,online,time:novoTempo(owner),owner});
   let ok=false;
   try{sessionStorage.setItem(key+':'+owner,raw);ok=true}catch{}
   if(owner!=='guest')try{localStorage.setItem(key+':'+owner,raw);ok=true}catch{}
@@ -524,16 +539,26 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
  };
  window.bhFim=()=>{
   if(window.bhContextLost)return;
-  try{
-   sessionStorage.removeItem(key+':'+window.bhPerfil);
-   sessionStorage.removeItem('bh:retry');
-   if(JSON.parse(sessionStorage.getItem(key))?.owner===window.bhPerfil)sessionStorage.removeItem(key);
-  }catch{}
-  try{localStorage.removeItem(key+':'+window.bhPerfil)}catch{}
+  const owner=window.bhPerfil;
+  // A partida terminou. Uma cópia pode estar indisponível; a marca de fim
+  // impede que o checkpoint mais antigo da outra loja reapareça.
+  ler();
+  const raw=JSON.stringify({fim:true,time:novoTempo(owner),owner});
+  for(const type of ['sessionStorage','localStorage']){
+   if(type==='localStorage' && owner==='guest')continue;
+   try{
+    const loja=window[type];
+    try{loja.setItem(key+':'+owner,raw)}catch{loja.removeItem(key+':'+owner)}
+   }catch{}
+  }
+  try{sessionStorage.removeItem('bh:retry')}catch{}
+  try{if(JSON.parse(sessionStorage.getItem(key))?.owner===owner)sessionStorage.removeItem(key)}catch{}
  };
+ let retornoPerfil=false;
  try{
   const nome=sessionStorage.getItem('bh:login-retorno');
   if(nome){
+   retornoPerfil=true;
    form.nome.value=nome;
    document.querySelector('#msg').textContent='Entre no mesmo perfil para continuar do ponto salvo.';
    sessionStorage.removeItem('bh:login-retorno');
@@ -541,7 +566,7 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
  }catch{}
  window.bhProtecao=()=>{try{return Date.now()-Number(sessionStorage.getItem('bh:retry'))<1800000}catch{return false}};
  const s=ler();
- if(s){
+ if(s && !retornoPerfil){
   document.querySelector('#msg').textContent=s.owner==='guest'?'Partida de convidado salva nesta aba.':'Entre no mesmo perfil para recuperar a partida.';
   if(s.owner==='guest' && window.bhProtecao()) setTimeout(()=>form.visita.click(),0);
  }
