@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
-	<head><meta name="bh-build" content="df6fc91dbc8cc9eb">
+	<head><meta name="bh-build" content="f4d4909519f78dd2">
 <meta name="bh-runtime" content="e9a93936cda40432">
 
 		<meta charset="utf-8">
@@ -212,7 +212,20 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
     botao.hidden = !(noMenu && pendente);
     if (noMenu) verificar();
   };
-  let registro, pendente = false, verificando = false, ultima = 0;
+  let registro, pendente = false, verificando = false, ultima = 0, autoAtualizacao = true;
+  function comPrazoAtualizacao(ms,tarefa) {
+    const controle = new AbortController();
+    let timer;
+    return Promise.race([
+      Promise.resolve().then(() => tarefa(controle.signal)),
+      new Promise((_,reject) => {
+        timer = setTimeout(() => {
+          reject(new Error('Consulta de atualização sem resposta'));
+          controle.abort();
+        },ms);
+      })
+    ]).finally(() => clearTimeout(timer));
+  }
   const escopo = new URL('./', location.href);
   let digitando = false;
   document.querySelector("#perfil")?.addEventListener("input", () => { digitando = true; });
@@ -222,6 +235,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
       botao.hidden = !window.bhNoMenu;
       return;
     }
+    if (!autoAtualizacao) return; // Sem armazenamento de controle, só atualização manual.
     const form = document.querySelector('#perfil');
     if (digitando || !form || form.senha.value || form.contains(document.activeElement)) return;
     pendente = false;
@@ -235,12 +249,14 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
     try {
       if (registro && Date.now() - ultima > 60000) {
         ultima = Date.now();
-        await registro.update();
+        try { await comPrazoAtualizacao(8000,() => registro.update()); } catch (_) {}
       }
       if (!emJogo() && digitando) return;
-      const resposta = await fetch(new URL('index.html', escopo), {cache:'no-store'});
-      if (!resposta.ok) return;
-      const html = await resposta.text();
+      const html = await comPrazoAtualizacao(12000,async signal => {
+        const resposta = await fetch(new URL('index.html', escopo), {cache:'no-store', signal});
+        return resposta.ok ? await resposta.text() : null;
+      });
+      if (html===null) return;
       const pacote = /"mainPack"\s*:\s*"([^"]+\.pck)"/.exec(html)?.[1];
       if (!pacote || typeof window.jogarBH !== 'function') return;
       const atual = /"mainPack"\s*:\s*"([^"]+\.pck)"/.exec(window.jogarBH.toString())?.[1];
@@ -252,8 +268,15 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
       const mudouPerfil = perfil && perfil !== document.querySelector('script[src^="perfil.js"]')?.getAttribute('src');
       if (atual && (pacote !== atual || mudou || mudouPerfil || mudouBuild)) {
         const chave = 'bh:atualizacao:' + pacote + versao + perfil + build;
-        if (Date.now() - Number(sessionStorage.getItem(chave) || 0) < 60000) return;
-        sessionStorage.setItem(chave, String(Date.now()));
+        autoAtualizacao = true;
+        try {
+          if (Date.now() - Number(sessionStorage.getItem(chave) || 0) < 60000) return;
+          sessionStorage.setItem(chave, String(Date.now()));
+        } catch (_) {
+          // Em Safari restrito, ainda ofereça atualização no menu, mas sem
+          // recarregar sozinho antes do login (não há como limitar o loop).
+          autoAtualizacao = false;
+        }
         pendente = true;
         aplicar();
       }
@@ -366,7 +389,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
 		<script>
 window.jogarBH=function(){
 document.body.classList.add('em-jogo');
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-9e9860dd05439567.pck","experimentalVK":false,"fileSizes":{"bh-9e9860dd05439567.pck":53294728,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-d3c0d78c7c07bb26.pck","experimentalVK":false,"fileSizes":{"bh-d3c0d78c7c07bb26.pck":53298776,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
 const GODOT_THREADS_ENABLED = false;
 const canvasBH = document.getElementById("canvas");
 const iosBH = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
