@@ -114,7 +114,37 @@ function bhRuntimeAsset(file) {
 }
 
 const Preloader = /** @constructor */ function () { // eslint-disable-line no-unused-vars
-	function getTrackedResponse(response, load_status) {
+	// iOS may suspend network callbacks while the page is hidden. Give the
+	// resumed request its full foreground window, but bound an abandoned tab.
+	function networkWatchdog(message, onTimeout) {
+		const page = typeof document !== 'undefined' ? document : null;
+		let timer, active = true, generation = 0;
+		function stop() {
+			active = false;
+			generation++;
+			clearTimeout(timer);
+			page?.removeEventListener?.('visibilitychange', arm);
+		}
+		function arm() {
+			if (!active) return;
+			clearTimeout(timer);
+			const hidden = !!page?.hidden, attempt = ++generation;
+			timer = setTimeout(() => {
+				// A delayed callback may have crossed a visibility change.
+				if (!active || generation !== attempt) return;
+				if (hidden !== !!page?.hidden) { arm(); return; }
+				stop();
+				const error = new Error(hidden ? 'Download pausado por mais de 15 minutos. Reabra o jogo.' : message);
+				if (hidden) error.bhDeadline = true;
+				onTimeout(error);
+			}, hidden ? 900000 : 45000);
+		}
+		page?.addEventListener?.('visibilitychange', arm);
+		arm();
+		return stop;
+	}
+
+	function getTrackedResponse(response, load_status, raw) {
 		const reader = response.body.getReader();
 		let ended = false, deadline, minutes = 0;
 		function finish() {
@@ -125,6 +155,9 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
 		}
 		function fail(controller, error) {
 			if (!finish()) return;
+			// Raw streams already resolved loadPromise; their error is terminal.
+			// Do not stop progress for ordinary PCK attempts that will retry.
+			if (raw) load_status.done = true;
 			controller.error(error);
 			reader.cancel(error).catch(() => {});
 		}
@@ -141,11 +174,11 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
 				}, 60000);
 			},
 			async pull(controller) {
-				let timer;
+				let stopTimer = () => {};
 				try {
 					const result = await Promise.race([
 						reader.read(),
-						new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Download sem resposta por 45 segundos')), 45000); }),
+						new Promise((_, reject) => { stopTimer = networkWatchdog('Download sem resposta por 45 segundos', reject); }),
 					]);
 					if (ended) return;
 					if (result.value) {
@@ -168,7 +201,7 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
 				} catch (error) {
 					fail(controller, error);
 				} finally {
-					clearTimeout(timer);
+					stopTimer();
 				}
 			},
 			cancel(reason) {
@@ -182,16 +215,16 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
 	// Bound the time waiting for HTTP headers too. Body reads have their own watchdog.
 	function fetchHeaders(url, options) {
 		const controller = new AbortController();
-		let timer;
+		let stopTimer = () => {};
 		return Promise.race([
 			Promise.resolve().then(() => fetch(url, {...options, signal: controller.signal})),
 			new Promise((_, reject) => {
-				timer = setTimeout(() => {
-					reject(new Error('Servidor sem resposta por 45 segundos'));
+				stopTimer = networkWatchdog('Servidor sem resposta por 45 segundos', error => {
+					reject(error);
 					controller.abort();
-				}, 45000);
+				});
 			}),
-		]).finally(() => clearTimeout(timer));
+		]).finally(() => stopTimer());
 	}
 
 	function loadFetch(file, tracker, fileSize, raw) {
@@ -208,7 +241,7 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
 			if (!response.ok) {
 				return Promise.reject(new Error(`Failed loading file '${file}'`));
 			}
-			const tr = getTrackedResponse(response, tracker[file]);
+			const tr = getTrackedResponse(response, tracker[file], raw);
 			if (raw) {
 				return Promise.resolve(tr);
 			}
