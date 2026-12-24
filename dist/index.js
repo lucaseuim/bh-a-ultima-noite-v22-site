@@ -116,7 +116,30 @@ function bhRuntimeAsset(file) {
 const Preloader = /** @constructor */ function () { // eslint-disable-line no-unused-vars
 	function getTrackedResponse(response, load_status) {
 		const reader = response.body.getReader();
+		let ended = false, deadline, minutes = 0;
+		function finish() {
+			if (ended) return false;
+			ended = true;
+			clearInterval(deadline);
+			return true;
+		}
+		function fail(controller, error) {
+			if (!finish()) return;
+			controller.error(error);
+			reader.cancel(error).catch(() => {});
+		}
 		return new Response(new ReadableStream({
+			start(controller) {
+				// Count foreground timer ticks, not elapsed wall-clock time:
+				// Safari may suspend a background tab for many minutes.
+				deadline = setInterval(() => {
+					if (typeof document !== 'undefined' && document.hidden) return;
+					if (++minutes < 15) return;
+					const error = new Error('Download não terminou após 15 minutos ativos. Tente novamente com uma conexão estável.');
+					error.bhDeadline = true;
+					fail(controller, error);
+				}, 60000);
+			},
 			async pull(controller) {
 				let timer;
 				try {
@@ -124,23 +147,32 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
 						reader.read(),
 						new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Download sem resposta por 45 segundos')), 45000); }),
 					]);
+					if (ended) return;
 					if (result.value) {
+						load_status.loaded += result.value.byteLength;
+						// total is the configured uncompressed asset size, not the
+						// HTTP Content-Length (the WASM is transported compressed).
+						if (load_status.total > 0 && load_status.loaded > load_status.total) {
+							throw new Error('Download excedeu o tamanho esperado');
+						}
 						controller.enqueue(result.value);
-						load_status.loaded += result.value.length;
 					}
 					if (result.done) {
+						if (load_status.total > 0 && load_status.loaded !== load_status.total) {
+							throw new Error('Download incompleto: tamanho diferente do esperado');
+						}
 						load_status.done = true;
+						finish();
 						controller.close();
 					}
 				} catch (error) {
-					// A tentativa falhou; o carregador decidirá repetir ou encerrar.
-					controller.error(error);
-					reader.cancel(error).catch(() => {});
+					fail(controller, error);
 				} finally {
 					clearTimeout(timer);
 				}
 			},
 			cancel(reason) {
+				finish();
 				load_status.done = true;
 				return reader.cancel(reason);
 			},
@@ -186,7 +218,7 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
 
 	function retry(func, attempts = 1) {
 		function onerror(err) {
-			if (attempts <= 1) {
+			if (attempts <= 1 || err?.bhDeadline) {
 				return Promise.reject(err);
 			}
 			return new Promise(function (resolve, reject) {
