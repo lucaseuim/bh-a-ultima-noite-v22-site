@@ -87,6 +87,7 @@ async function run(){
  const readOld=await old.call('qa',pass,false);
  const readNew=await old.call('qa','new-synthetic-pass',false);
  assert.equal(readOld.xp,41);assert.equal(readNew.xp,5);
+ assert.equal(readOld.conflitoIdentidade,true);assert.equal(readNew.conflitoIdentidade,true);
  assert.equal(old.local.get(id),aRaw);assert.equal(old.db.get(id),bRaw);
  old.state.dbFail=true;
  await assert.rejects(readOld.salvar(66),/Cópias conflitantes/);
@@ -129,5 +130,37 @@ async function run(){
  inaccessible.state.localReadFail=false;
  assert.equal(inaccessible.local.get(id),protectedRaw);
  console.log('FIX: inaccessible identity copy is not overwritten on save');
+
+ // The actual login form must not start a game when same-name checkpoints
+ // would be shared by different identities, even after one authenticates.
+ // A regular authenticated session must continue to start as before.
+ let starts=0,removed=0;
+ const values=new Map(),msg={textContent:''};
+ const form={nome:{value:'qa-teste',addEventListener(){}},senha:{value:'test'},
+             troca:{},acessar:{},visita:{},reset(){}};
+ const window={bhPerfil:'guest',jogarBH(){starts++}};
+ const c=vm.createContext({crypto:webcrypto,TextEncoder,TextDecoder,Uint8Array,
+       navigator:{},window,Date,setTimeout,clearTimeout,AbortController,
+       localStorage:{getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)}});
+ vm.runInContext(fixedSource,c);
+ c.document={querySelector(selector){
+  if(selector==='#perfil')return form;
+  if(selector==='#msg')return msg;
+  if(selector==='#entrada')return {remove(){removed++}};
+  return null;
+ }};
+ c.nomesLocais=async()=>[];
+ c.abrir=async()=>({xp:41,conflitoIdentidade:true,salvar:async()=>41});
+ c.iniciarPerfil();
+ await form.onsubmit({preventDefault(){}});
+ assert.equal(starts,0);assert.equal(removed,0);
+ assert.equal(window.bhPerfil,'guest');assert.equal(window.bhXP,undefined);assert.equal(values.size,0);
+ assert.match(msg.textContent,/O progresso não pode ser salvo/);
+ assert.match(msg.textContent,/partida não foi iniciada/);
+ c.abrir=async()=>({xp:41,conflitoIdentidade:false,salvar:async()=>41});
+ await form.onsubmit({preventDefault(){}});
+ assert.equal(starts,1);assert.equal(removed,1);
+ assert.equal(window.bhPerfil,'p:qa-teste');assert.equal(window.bhXP,41);
+ console.log('FIX: ambiguous login cannot launch shared checkpoint; regular login still starts');
 }
 run().catch(e=>{console.error(e);process.exitCode=1});

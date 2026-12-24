@@ -40,6 +40,7 @@ async function copiaPerfil(id,valor){
  })}finally{db.close()}
 }
 // A revisão é metadado opcional: registros antigos sem revisão continuam válidos.
+const AVISO_CONFLITO_PERFIL='Cópias conflitantes deste perfil. O progresso não pode ser salvo neste aparelho até regularizar o perfil. Preserve as duas cópias e entre no aparelho original. Não apague os dados.'
 function revisaoPerfil(conta){
  return Number.isSafeInteger(conta?.rev)&&conta.rev>=0?conta.rev:0
 }
@@ -74,7 +75,7 @@ async function fontesPerfil(id){
 }
 function conferirSal(fontes,sal){
  if(fontes.some(f=>f.conta&&!salIgual(f.conta.sal,sal)))
-  throw Error('Cópias conflitantes deste perfil. Preserve os dados e entre no aparelho original.')
+  throw Error(AVISO_CONFLITO_PERFIL)
 }
 async function pontosRegistro(conta,key){
  const dados=await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(conta.iv)},key,new Uint8Array(conta.dados))
@@ -184,8 +185,8 @@ async function abrirPerfil(id,senha,novo,opcional,inicial){
   }
   rev=Math.max(rev,...autenticado.grupo.candidatos.map(f=>revisaoPerfil(f.conta)))
  }
- return {xp,salvar:v=>{
-  if(conflitoIdentidade)return Promise.reject(Error('Cópias conflitantes deste perfil. Preserve os dados e entre no aparelho original.'))
+ return {xp,conflitoIdentidade,salvar:v=>{
+  if(conflitoIdentidade)return Promise.reject(Error(AVISO_CONFLITO_PERFIL))
   if(!Number.isFinite(v))return Promise.reject(Error('Pontos inválidos.'))
   const tarefa=fila.then(()=>comTravaPerfil(id,async()=>{
    const salvo=await gravarSemRegressao(id,key,sal,Math.max(xp,v),rev)
@@ -248,6 +249,9 @@ function iniciarPerfil(){
   msg.textContent=novo?'Use uma senha exclusiva de 8 ou mais caracteres.':''
  }
  function iniciar(conta,nome=''){
+  // A autenticação de uma cópia não identifica o dono do checkpoint que
+  // usa somente o nome. Não abra a partida enquanto essa identidade é ambígua.
+  if(conta.conflitoIdentidade)throw Error(AVISO_CONFLITO_PERFIL+' A partida não foi iniciada para não misturar salvamentos.')
   window.bhPerfil=nome?'p:'+nome.trim().toLowerCase():'guest'
   if(window.bhPerfil==='p:lucas'){
    try{if(localStorage.getItem('bh:modelo:p:lucas')===null)localStorage.setItem('bh:modelo:p:lucas','625')}catch{}
