@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const {webcrypto}=require('node:crypto');
 const vm=require('node:vm');
 function sandbox(src,withLocks=false){
- const local=new Map(),db=new Map(),state={localFail:false,dbFail:false,dbReads:0,lockActive:0,lockMax:0};
+ const local=new Map(),db=new Map(),state={localFail:false,localReadFail:false,dbFail:false,dbReads:0,lockActive:0,lockMax:0};
  const tails=new Map();
  const locks={request(name,{signal},fn){
   const run=(tails.get(name)||Promise.resolve()).then(async()=>{
@@ -13,7 +13,7 @@ function sandbox(src,withLocks=false){
   tails.set(name,run.catch(()=>{}));return run;
  }};
  const c=vm.createContext({crypto:webcrypto,TextEncoder,TextDecoder,Date,Uint8Array,setTimeout,clearTimeout,AbortController,navigator:withLocks?{locks}:{},
-  localStorage:{getItem:id=>local.get(id)??null,setItem(id,v){if(state.localFail)throw Error('Quota');local.set(id,v)}},
+  localStorage:{getItem(id){if(state.localReadFail)throw Error('Local indisponível');return local.get(id)??null},setItem(id,v){if(state.localFail)throw Error('Quota');local.set(id,v)}},
   mockDB:async(id,v)=>{if(state.dbFail)throw Error('Banco local ocupado');if(v===undefined){state.dbReads++;return db.get(id)};db.set(id,v);return id}
  });
  vm.runInContext(src+"\ncopiaPerfil=mockDB;",c);
@@ -84,13 +84,31 @@ async function run(){
  await fresh.call('qa','new-synthetic-pass',true,false,5);
  old.db.set(id,fresh.db.get(id));
  const aRaw=old.local.get(id),bRaw=old.db.get(id);
- await assert.rejects(old.call('qa',pass,false),/Cópias conflitantes/);
+ const readOld=await old.call('qa',pass,false);
+ const readNew=await old.call('qa','new-synthetic-pass',false);
+ assert.equal(readOld.xp,41);assert.equal(readNew.xp,5);
+ assert.equal(old.local.get(id),aRaw);assert.equal(old.db.get(id),bRaw);
+ old.state.dbFail=true;
+ await assert.rejects(readOld.salvar(66),/Cópias conflitantes/);
+ old.state.dbFail=false;
+ await assert.rejects(readNew.salvar(30),/Cópias conflitantes/);
  await assert.rejects(stale.salvar(66),/Cópias conflitantes/);
  assert.equal(old.local.get(id),aRaw);assert.equal(old.db.get(id),bRaw);
  old.local.set(id,fresh.local.get(id));const created=old.local.get(id);
  await assert.rejects(stale.salvar(91),/Cópias conflitantes/);
  assert.equal(old.local.get(id),created);assert.equal(old.db.get(id),bRaw);
- console.log('FIX: conflicting salts and stale account session preserve both copies');
+ console.log('FIX: one authenticated identity can log in without overwriting another; conflicting saves blocked');
+
+ // If the password authenticates both independently created identities, the
+ // login is ambiguous and must not choose one, even when XP differs.
+ const left=sandbox(fixedSource,true),right=sandbox(fixedSource,true);
+ await left.call('qa',pass,true,false,100);
+ await right.call('qa',pass,true,false,200);
+ left.db.set(id,right.db.get(id));
+ const leftRaw=left.local.get(id),rightRaw=left.db.get(id);
+ await assert.rejects(left.call('qa',pass,false),/Duas cópias distintas autenticaram/);
+ assert.equal(left.local.get(id),leftRaw);assert.equal(left.db.get(id),rightRaw);
+ console.log('FIX: ambiguous password across two salts does not choose or overwrite identity');
 
  const blocked=sandbox(fixedSource,true),account=await blocked.call('qa',pass,true,false,13);
  const beforeA=blocked.local.get(id),beforeB=blocked.db.get(id);
@@ -98,5 +116,18 @@ async function run(){
  await assert.rejects(account.salvar(38),/Armazenamento indisponível/);
  assert.equal(blocked.local.get(id),beforeA);assert.equal(blocked.db.get(id),beforeB);
  console.log('FIX: both stores unavailable does not overwrite records');
+
+ // A store that could not be read is never overwritten during a save, even
+ // if its write method becomes available before that save completes.
+ const inaccessible=sandbox(fixedSource,true),replacement=sandbox(fixedSource,true);
+ const oldAccount=await inaccessible.call('qa',pass,true,false,20);
+ await replacement.call('qa','different-pass',true,false,90);
+ inaccessible.local.set(id,replacement.local.get(id));
+ const protectedRaw=inaccessible.local.get(id);
+ inaccessible.state.localReadFail=true;
+ assert.equal(await oldAccount.salvar(45),45);
+ inaccessible.state.localReadFail=false;
+ assert.equal(inaccessible.local.get(id),protectedRaw);
+ console.log('FIX: inaccessible identity copy is not overwritten on save');
 }
 run().catch(e=>{console.error(e);process.exitCode=1});
