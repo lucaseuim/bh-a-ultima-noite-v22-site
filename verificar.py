@@ -23,4 +23,5 @@ for path in root.rglob("*"):
     if path.is_symlink() or path.suffix.lower() in {".gd", ".tscn", ".blend", ".glb", ".zip", ".godot", ".pem"} or path.name.startswith(".env"):
         raise SystemExit(f"Arquivo indevido em dist {path}")
 subprocess.run(['node', str(root.parent / 'testes/perfil_copias.cjs')], check=True)
+subprocess.run(['node', str(root.parent / 'testes/preview_safari.cjs')], check=True)
 print("Distribuição conferida", pack, len(data), "bytes")
