@@ -108,6 +108,11 @@ const Features = {
 	},
 };
 
+function bhRuntimeAsset(file) {
+	const version = typeof document !== 'undefined' ? document.querySelector('meta[name="bh-runtime"]')?.content : null;
+	return version ? file + '?bh-runtime=' + encodeURIComponent(version) : file;
+}
+
 const Preloader = /** @constructor */ function () { // eslint-disable-line no-unused-vars
 	function getTrackedResponse(response, load_status) {
 		const reader = response.body.getReader();
@@ -165,8 +170,8 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
 			done: false,
 		};
 		const motor = file.endsWith('index.wasm');
-    const url = motor ? 'motor.bin' : file;
-    return fetchHeaders(previousAttempt ? url + '?bh-retry=' + Date.now() : url, previousAttempt ? {cache:'no-store'} : {}).then(function (response) {
+    const url = motor ? bhRuntimeAsset('motor.bin') : file;
+    return fetchHeaders(previousAttempt ? url + (url.includes('?') ? '&' : '?') + 'bh-retry=' + Date.now() : url, previousAttempt ? {cache:'no-store'} : {}).then(function (response) {
         if (motor && response.ok) response = new Response(response.body.pipeThrough(new DecompressionStream('gzip')), {headers:{'Content-Type':'application/wasm'}});
 			if (!response.ok) {
 				return Promise.reject(new Error(`Failed loading file '${file}'`));
@@ -578,11 +583,11 @@ const InternalConfig = function (initConfig) { // eslint-disable-line no-unused-
 				if (!path.startsWith('godot.')) {
 					return path;
 				} else if (path.endsWith('.audio.worklet.js')) {
-					return `${loadPath}.audio.worklet.js`;
+					return bhRuntimeAsset(`${loadPath}.audio.worklet.js`);
 				} else if (path.endsWith('.audio.position.worklet.js')) {
-					return `${loadPath}.audio.position.worklet.js`;
+					return bhRuntimeAsset(`${loadPath}.audio.position.worklet.js`);
 				} else if (path.endsWith('.js')) {
-					return `${loadPath}.js`;
+					return bhRuntimeAsset(`${loadPath}.js`);
 				} else if (path in gdext) {
 					return path;
 				} else if (path.endsWith('.side.wasm')) {

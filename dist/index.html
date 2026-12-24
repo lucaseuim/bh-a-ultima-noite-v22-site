@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
-	<head>
+	<head><meta name="bh-build" content="f6adc0fa923ad3a8">
+<meta name="bh-runtime" content="e9a93936cda40432">
+
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, viewport-fit=cover, user-scalable=no, initial-scale=1.0">
 		<title>BH — A Última Noite</title>
@@ -11,7 +13,7 @@
           motorBH.rel='preload';
           motorBH.as='fetch';
           motorBH.crossOrigin='anonymous';
-          motorBH.href='motor.bin';
+          motorBH.href='motor.bin?bh-runtime=e9a93936cda40432';
           document.head.appendChild(motorBH);
         }
         </script>
@@ -244,10 +246,12 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
       const atual = /"mainPack"\s*:\s*"([^"]+\.pck)"/.exec(window.jogarBH.toString())?.[1];
       const versao = /<meta name="bh-interface" content="([^"]+)"/.exec(html)?.[1];
       const perfil = /<script src="(perfil[.]js[^"]*)"/.exec(html)?.[1];
+      const build = /<meta name="bh-build" content="([^"]+)"/.exec(html)?.[1];
+      const mudouBuild = build && build !== document.querySelector('meta[name="bh-build"]')?.content;
       const mudou = versao && versao !== document.querySelector('meta[name="bh-interface"]')?.content;
       const mudouPerfil = perfil && perfil !== document.querySelector('script[src^="perfil.js"]')?.getAttribute('src');
-      if (atual && (pacote !== atual || mudou || mudouPerfil)) {
-        const chave = 'bh:atualizacao:' + pacote + versao + perfil;
+      if (atual && (pacote !== atual || mudou || mudouPerfil || mudouBuild)) {
+        const chave = 'bh:atualizacao:' + pacote + versao + perfil + build;
         if (Date.now() - Number(sessionStorage.getItem(chave) || 0) < 60000) return;
         sessionStorage.setItem(chave, String(Date.now()));
         pendente = true;
@@ -358,11 +362,11 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
 
 
 </script>
-<script src="index.js"></script>
+<script src="index.js?bh-runtime=e9a93936cda40432"></script>
 		<script>
 window.jogarBH=function(){
 document.body.classList.add('em-jogo');
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-12d6ec7df6404307.pck","experimentalVK":false,"fileSizes":{"bh-12d6ec7df6404307.pck":53294472,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-9e9860dd05439567.pck","experimentalVK":false,"fileSizes":{"bh-9e9860dd05439567.pck":53294728,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
 const GODOT_THREADS_ENABLED = false;
 const canvasBH = document.getElementById("canvas");
 const iosBH = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
@@ -493,7 +497,7 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
  }
  launch();
 }());
-		}</script><script src="radio.js"></script><script src="perfil.js?v=login6"></script>
+		}</script><script src="radio.js"></script><script src="perfil.js?v=login6&bh-profile=f35257f54e074a58"></script>
 	<script>(() => {
  const form=document.querySelector('#perfil'), key='bh:retomar:3';
  window.bhPerfil='guest';
