@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
-	<head><meta name="bh-build" content="f4d4909519f78dd2">
+	<head><meta name="bh-build" content="c65b672d38d4b6f8">
 <meta name="bh-runtime" content="e9a93936cda40432">
 
 		<meta charset="utf-8">
@@ -325,29 +325,44 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
   let lost = false, timer = null, reloading = false, automatic = false;
   const lastRetry = () => {
     try { return Number(sessionStorage.getItem(retryKey)) || 0; }
-    catch { return 0; }
+    catch { return null; }
   };
-  const recover = () => {
+  const recover = (auto = false) => {
     if (reloading) return;
-    reloading = true;
     clearTimeout(timer);
-    try { sessionStorage.setItem(retryKey, String(Date.now())); } catch {}
-    if(typeof window.bhPerfil === 'string' && window.bhPerfil.startsWith('p:')){
-      try{sessionStorage.setItem('bh:login-retorno',window.bhPerfil.slice(2))}catch{}
+    const persist = (key, value) => {
+      try {
+        sessionStorage.setItem(key, value);
+        return sessionStorage.getItem(key) === value;
+      } catch { return false; }
+    };
+    const cooldown = persist(retryKey, String(Date.now()));
+    const named = typeof window.bhPerfil === 'string' && window.bhPerfil.startsWith('p:');
+    const returnProfile = !named || persist('bh:login-retorno',window.bhPerfil.slice(2));
+    // Never auto-reload without a persisted cooldown: a valid local save
+    // plus blocked session storage would otherwise loop on every page load.
+    // A named recovery also needs its marker to avoid entering residual guest.
+    if (auto && (!cooldown || !returnProfile)) {
+      automatic = false; showDialog(); return;
     }
+    reloading = true;
     location.reload();
   };
+  let saved = false;
   function contextLost(event) {
     event?.preventDefault();
     if (lost) return;
     lost = true;
     window.bhContextLost = true;
-    let saved = false;
     try { saved = !!window.bhLer?.(); } catch {}
     try { window.bhCongelar?.(); } catch {}
-    automatic = saved && Date.now() - lastRetry() > 300000;
+    const previous = lastRetry();
+    automatic = saved && previous !== null && Date.now() - previous > 300000;
     console.info("BH_CONTEXT_LOST", {saved, automatic});
     if (automatic) { scheduleRecovery(); return; }
+    showDialog();
+  }
+  function showDialog() {
     const dlg = document.createElement("div");
     const label = document.createElement("p");
     const btn = document.createElement("button");
@@ -367,7 +382,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
   function scheduleRecovery() {
     clearTimeout(timer);
     if (lost && automatic && !reloading && !document.hidden) {
-      timer = setTimeout(() => { if (!document.hidden) recover(); }, 350);
+      timer = setTimeout(() => { if (!document.hidden) recover(true); }, 350);
     }
   }
   document.addEventListener("visibilitychange", scheduleRecovery);
@@ -389,7 +404,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
 		<script>
 window.jogarBH=function(){
 document.body.classList.add('em-jogo');
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-d3c0d78c7c07bb26.pck","experimentalVK":false,"fileSizes":{"bh-d3c0d78c7c07bb26.pck":53298776,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-82617fbb67bf283e.pck","experimentalVK":false,"fileSizes":{"bh-82617fbb67bf283e.pck":53298872,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
 const GODOT_THREADS_ENABLED = false;
 const canvasBH = document.getElementById("canvas");
 const iosBH = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
