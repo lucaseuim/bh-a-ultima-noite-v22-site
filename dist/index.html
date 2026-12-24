@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
-	<head><meta name="bh-build" content="24daba2b3ed72400">
+	<head><meta name="bh-build" content="669373b7135293b9">
 <meta name="bh-runtime" content="c69206b1f268f274">
 
 		<meta charset="utf-8">
@@ -323,6 +323,62 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
   const retryKey = "bh:retry";
   const nativeAlert = window.alert.bind(window);
   let lost = false, timer = null, reloading = false, automatic = false;
+  // Vigia apenas uma preparação solo autorizada pelo jogador. Se a aba ainda
+  // responder mas a montagem parar, oferece uma saída sem apagar o checkpoint.
+  let startupTimer = null, startupDialog = null, startupOwner = null;
+  const ownerAtual = () => typeof window.bhPerfil === "string" ? window.bhPerfil : "guest";
+  function limparStartup() {
+    clearTimeout(startupTimer);
+    startupTimer = null;
+    startupDialog?.remove();
+    startupDialog = null;
+  }
+  window.bhFimPreparacao = (cancelado = false) => {
+    limparStartup();
+    if (cancelado && startupOwner !== null) {
+      try { sessionStorage.removeItem("bh:iniciando:" + startupOwner); } catch {}
+    }
+    startupOwner = null;
+  };
+  window.bhEtapaPreparacao = () => {
+    if (lost || reloading) return;
+    startupOwner = ownerAtual();
+    limparStartup();
+    startupTimer = setTimeout(() => {
+      if (lost || reloading || startupOwner !== ownerAtual()) return;
+      if (document.hidden) { window.bhEtapaPreparacao(); return; }
+      const dlg = document.createElement("div");
+      const label = document.createElement("p");
+      const btn = document.createElement("button");
+      dlg.setAttribute("role","status");
+      dlg.style.cssText = "position:fixed;z-index:11000;left:50%;bottom:7%;transform:translateX(-50%);width:80vw;max-width:340px;background:#151b26;color:white;border:1px solid #677080;border-radius:12px;padding:18px;font:16px system-ui";
+      label.textContent = "A preparação ainda não terminou. Aguarde ou reabra o jogo com gráficos mais leves. Sua conta e o último ponto salvo serão mantidos.";
+      btn.textContent = "Reabrir no modo leve";
+      btn.style.cssText = "padding:12px 18px;border-radius:10px;font:inherit";
+      btn.onclick = () => {
+        const owner = ownerAtual();
+        try {
+          sessionStorage.setItem("bh:menu:" + owner,"1");
+          sessionStorage.removeItem("bh:retomar-contexto:" + owner);
+          sessionStorage.setItem(retryKey,String(Date.now()));
+          if (owner.startsWith("p:")) sessionStorage.setItem("bh:login-retorno",owner.slice(2));
+        } catch {}
+        const url = new URL(location.href);
+        url.searchParams.set("teste-grafico","leve");
+        reloading = true;
+        limparStartup();
+        location.assign(url.href);
+      };
+      dlg.append(label,btn);
+      startupDialog = dlg;
+      document.body.append(dlg);
+    }, 30000);
+  };
+  window.bhInicioPreparacao = () => {
+    startupOwner = ownerAtual();
+    try { sessionStorage.setItem("bh:iniciando:" + startupOwner,String(Date.now())); } catch {}
+    window.bhEtapaPreparacao();
+  };
   const lastRetry = () => {
     try { return Number(sessionStorage.getItem(retryKey)) || 0; }
     catch { return null; }
@@ -375,6 +431,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
     event?.preventDefault();
     if (lost) return;
     lost = true;
+    window.bhFimPreparacao();
     window.bhContextLost = true;
     try { saved = !!window.bhLer?.(); } catch {}
     try { window.bhCongelar?.(); } catch {}
@@ -426,7 +483,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
 		<script>
 window.jogarBH=function(){
 document.body.classList.add('em-jogo');
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-e628e8bb8c9662fd.pck","experimentalVK":false,"fileSizes":{"bh-e628e8bb8c9662fd.pck":53309672,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-602d4c2ba5c68254.pck","experimentalVK":false,"fileSizes":{"bh-602d4c2ba5c68254.pck":53310024,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
 const GODOT_THREADS_ENABLED = false;
 const canvasBH = document.getElementById("canvas");
 const iosBH = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
