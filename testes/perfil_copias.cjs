@@ -1,9 +1,18 @@
 const assert=require('node:assert/strict');
 const {webcrypto}=require('node:crypto');
 const vm=require('node:vm');
-function sandbox(src){
- const local=new Map(),db=new Map(),state={localFail:false,dbFail:false,dbReads:0};
- const c=vm.createContext({crypto:webcrypto,TextEncoder,TextDecoder,Date,Uint8Array,setTimeout,clearTimeout,
+function sandbox(src,withLocks=false){
+ const local=new Map(),db=new Map(),state={localFail:false,dbFail:false,dbReads:0,lockActive:0,lockMax:0};
+ const tails=new Map();
+ const locks={request(name,{signal},fn){
+  const run=(tails.get(name)||Promise.resolve()).then(async()=>{
+   if(signal.aborted)throw Error('aborted');
+   state.lockActive++;state.lockMax=Math.max(state.lockMax,state.lockActive);
+   try{return await fn()}finally{state.lockActive--}
+  });
+  tails.set(name,run.catch(()=>{}));return run;
+ }};
+ const c=vm.createContext({crypto:webcrypto,TextEncoder,TextDecoder,Date,Uint8Array,setTimeout,clearTimeout,AbortController,navigator:withLocks?{locks}:{},
   localStorage:{getItem:id=>local.get(id)??null,setItem(id,v){if(state.localFail)throw Error('Quota');local.set(id,v)}},
   mockDB:async(id,v)=>{if(state.dbFail)throw Error('Banco local ocupado');if(v===undefined){state.dbReads++;return db.get(id)};db.set(id,v);return id}
  });
@@ -32,6 +41,7 @@ async function run(){
  await third.salvar(80);f.state.dbFail=false;
  assert.ok(JSON.parse(f.local.get(id)).rev>JSON.parse(f.db.get(id)).rev);
  const fourth=await f.call('qa',pass,false);assert.equal(fourth.xp,80);
+ await new Promise(resolve=>setTimeout(resolve,0)); // background backup repair must not delay login
  assert.equal(f.local.get(id),f.db.get(id)); console.log('FIX: local-only save, XP 80 restored to backup');
 
  await f.call('other','other-pass',true,false,999);
@@ -51,5 +61,42 @@ async function run(){
  const oldBackup=g.db.get(id);
  const lg=await g.call('qa',pass,false);assert.equal(lg.xp,11);assert.equal(g.db.get(id),oldBackup);
  console.log('FIX: no destructive reconciliation for divergent legacy records');
+
+ // Two stale tabs sending absolute XP: sequential fallback must not regress;
+ // the Web Locks path serializes concurrent writes from the same profile.
+ for(const withLocks of [false,true]){
+  const s=sandbox(fixedSource,withLocks);
+  await s.call('qa',pass,true,false,25);
+  const a=await s.call('qa',pass,false),b=await s.call('qa',pass,false);
+  assert.equal(a.xp,25);assert.equal(b.xp,25);
+  if(withLocks)await Promise.all([a.salvar(75),b.salvar(50)]);
+  else {await a.salvar(75);assert.equal(await b.salvar(50),75)}
+  const read=await s.call('qa',pass,false);assert.equal(read.xp,75);
+  if(withLocks)assert.equal(s.state.lockMax,1);
+ }
+ console.log('FIX: stale sequential and concurrent locked saves cannot lower XP');
+
+ // The two copies may have different salts only if their identity is
+ // ambiguous (for example, a deleted account recreated by another tab).
+ // Neither login repair nor a stale authenticated tab may overwrite them.
+ const old=sandbox(fixedSource,true),fresh=sandbox(fixedSource,true);
+ const stale=await old.call('qa',pass,true,false,41);
+ await fresh.call('qa','new-synthetic-pass',true,false,5);
+ old.db.set(id,fresh.db.get(id));
+ const aRaw=old.local.get(id),bRaw=old.db.get(id);
+ await assert.rejects(old.call('qa',pass,false),/Cópias conflitantes/);
+ await assert.rejects(stale.salvar(66),/Cópias conflitantes/);
+ assert.equal(old.local.get(id),aRaw);assert.equal(old.db.get(id),bRaw);
+ old.local.set(id,fresh.local.get(id));const created=old.local.get(id);
+ await assert.rejects(stale.salvar(91),/Cópias conflitantes/);
+ assert.equal(old.local.get(id),created);assert.equal(old.db.get(id),bRaw);
+ console.log('FIX: conflicting salts and stale account session preserve both copies');
+
+ const blocked=sandbox(fixedSource,true),account=await blocked.call('qa',pass,true,false,13);
+ const beforeA=blocked.local.get(id),beforeB=blocked.db.get(id);
+ blocked.state.localFail=true;blocked.state.dbFail=true;
+ await assert.rejects(account.salvar(38),/Armazenamento indisponível/);
+ assert.equal(blocked.local.get(id),beforeA);assert.equal(blocked.db.get(id),beforeB);
+ console.log('FIX: both stores unavailable does not overwrite records');
 }
 run().catch(e=>{console.error(e);process.exitCode=1});
