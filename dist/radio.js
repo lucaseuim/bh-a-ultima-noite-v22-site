@@ -18,16 +18,12 @@ document.body.append(panel,talk)
 const $=id=>panel.querySelector('#'+id),say=t=>$('st').textContent=t,audio=panel.querySelector('audio')
 let pc,host,sender,mic,playing=false,rtc
 window.abrirSala=()=>{if(!panel.open)panel.showModal()}
-window.abrirRadio=()=>{
- soltar()
- if(!playing){say('Para usar o rádio, entre em Jogar com amigo no menu antes de começar a partida.');$('roles').hidden=true}
- window.abrirSala()
-}
-window.jogandoBH=()=>{playing=true;panel.close();$('start').hidden=true;say('Rádio da dupla · O áudio não é gravado.');talk.hidden=!mic}
+window.abrirRadio=()=>{window.encerrarRadioBH();say('A voz é controlada pelo ícone de microfone dentro da partida.');if(!playing)window.abrirSala()}
+window.jogandoBH=()=>{playing=true;panel.close();$('start').hidden=true;window.encerrarRadioBH();say('Voz local e rádio pelo microfone do jogo.')}
 window.erroBH=()=>say('Conexão indisponível. Saia da sala e tente em outra rede.')
 $('exit').onclick=()=>location.reload()
 $('close').onclick=()=>panel.close()
-panel.onclose=()=>{if(!window.pedidoBH)window.pedidoBH='close';talk.hidden=!mic||!playing}
+panel.onclose=()=>{if(!window.pedidoBH)window.pedidoBH='close';talk.hidden=true}
 for(const role of ['host','guest'])$(role).onclick=()=>{
  host=role==='host';$('roles').hidden=true;$('exit').hidden=false
  say('Preparando a sala…');window.pedidoBH=role
@@ -55,10 +51,10 @@ async function gerar(desc){
 }
 window.conectarBH=async()=>{
  try{
-  pc.ontrack=e=>{audio.srcObject=new MediaStream([e.track]);audio.play().catch(()=>{$('escutar').hidden=false})}
+  pc.ontrack=e=>{e.track.enabled=false;audio.srcObject=null;audio.muted=true}
   pc.addEventListener('connectionstatechange',()=>{
    if(pc.connectionState==='connected'){
-    $('in').hidden=$('out').hidden=true;$('voz').hidden=false;$('start').hidden=!host||playing
+    $('in').hidden=$('out').hidden=true;$('voz').hidden=true;$('escutar').hidden=true;$('start').hidden=!host||playing
     say(host?'Amigo conectado. Inicie quando os dois estiverem prontos.':'Conectado. Aguarde o anfitrião iniciar.')
    }else if(pc.connectionState==='failed')window.erroBH()
   })
@@ -89,20 +85,19 @@ $('copy').onclick=async()=>{
  try{await navigator.clipboard.writeText($('codigo').value);$('copy').textContent='Copiado'}catch{$('copy').textContent='Selecione e copie'}
 }
 $('start').onclick=()=>{window.pedidoBH='start';say('Aguardando os dois perfis. Se necessário, toque novamente em Iniciar.')}
-$('escutar').onclick=()=>audio.play().then(()=>{$('escutar').hidden=true})
-$('voz').onclick=async()=>{
- if(mic){soltar();mic.stop();mic=null;talk.hidden=true;$('voz').textContent='Ativar rádio';return}
- try{
-  const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false})
-  mic=stream.getAudioTracks()[0];mic.enabled=false
-  await sender.replaceTrack(mic);$('voz').textContent='Desligar rádio'
-  $('info').textContent='Na partida, segure para falar e solte para silenciar.'
-  audio.play().catch(()=>{$('escutar').hidden=false})
- }catch{mic?.stop();mic=null;$('info').textContent='Microfone indisponível. Verifique a permissão do navegador.'}
+// O canal de áudio direto antigo não pode contornar a regra do host.
+// O transceiver SDP permanece para compatibilidade do convite BH20. Não
+// alteramos pc, data channels ou sinalização. Nenhuma faixa de mic é aberta.
+window.encerrarRadioBH=()=>{
+ if(mic){mic.enabled=false;mic.stop();mic=null}
+ if(sender?.track)sender.replaceTrack(null).catch(()=>{})
+ audio.pause();audio.srcObject=null;audio.muted=true;talk.hidden=true;
+ $('voz').hidden=true;$('escutar').hidden=true
 }
-function soltar(){if(mic)mic.enabled=false;talk.style.background='';talk.textContent='Segure para falar'}
-talk.onpointerdown=e=>{if(!mic||!playing||panel.open)return;e.preventDefault();talk.setPointerCapture(e.pointerId);mic.enabled=true;talk.style.background='#ad4228';talk.textContent='Transmitindo'}
-talk.onpointerup=talk.onpointercancel=talk.onlostpointercapture=soltar
+$('voz').onclick=()=>{window.encerrarRadioBH();say('Use o microfone dentro da partida.')}
+$('escutar').onclick=()=>window.encerrarRadioBH()
+function soltar(){window.encerrarRadioBH()}
+talk.onpointerdown=e=>e.preventDefault()
 talk.oncontextmenu=e=>e.preventDefault()
 window.addEventListener('blur',soltar)
 document.addEventListener('visibilitychange',soltar)
