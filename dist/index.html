@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
-	<head><meta name="bh-build" content="c52ed0cb93d8bd4f">
+	<head><meta name="bh-build" content="aaa8006f04820d7c">
 <meta name="bh-runtime" content="c69206b1f268f274">
 
 		<meta charset="utf-8">
@@ -483,7 +483,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
 		<script>
 window.jogarBH=function(){
 document.body.classList.add('em-jogo');
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-ee6f2609c847fc7c.pck","experimentalVK":true,"fileSizes":{"bh-ee6f2609c847fc7c.pck":91294384,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-9a8c6c200bdbd216.pck","experimentalVK":true,"fileSizes":{"bh-9a8c6c200bdbd216.pck":91296000,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
 const GODOT_THREADS_ENABLED = false;
 const canvasBH = document.getElementById("canvas");
 const iosBH = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
@@ -614,11 +614,10 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
  }
  launch();
 }());
-		}</script><script src="radio.js"></script><script src="perfil.js?v=login7&bh-profile=78a14e42944856b7"></script>
+		}</script><script src="radio.js"></script>
 	<script>(() => {
  const form=document.querySelector('#perfil'), key='bh:retomar:3';
- window.bhPerfil='guest';
- form.visita.addEventListener('click',()=>{window.bhPerfil='guest'},true);
+ if(typeof window.bhPerfil!=='string')window.bhPerfil='guest';
  function ler(){
   const owner=window.bhPerfil;
   let best=null;
@@ -678,7 +677,7 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
  let retornoPerfil=false;
  try{
   const nome=sessionStorage.getItem('bh:login-retorno');
-  if(nome){
+  if(nome && form){
    retornoPerfil=true;
    form.nome.value=nome;
    document.querySelector('#msg').textContent='Entre no mesmo perfil para continuar do ponto salvo.';
@@ -688,8 +687,14 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
  window.bhProtecao=()=>{try{return Date.now()-Number(sessionStorage.getItem('bh:retry'))<1800000}catch{return false}};
  const s=ler();
  if(s && !retornoPerfil){
+  if(!form || window.bhPerfil!=='guest')return;
   document.querySelector('#msg').textContent=s.owner==='guest'?'Partida de convidado salva nesta aba.':'Entre no mesmo perfil para recuperar a partida.';
-  if(s.owner==='guest' && window.bhProtecao()) setTimeout(()=>form.visita.click(),0);
+  if(s.owner==='guest' && window.bhProtecao()){
+   const recuperarConvidado=()=>{if(document.querySelector('#perfil')===form && window.bhPerfil==='guest')form.visita.click();};
+   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',recuperarConvidado,{once:true});
+   else setTimeout(recuperarConvidado,0);
+  }
  }
-})();</script></body>
+})();</script>
+<script src="perfil.js?v=login7&bh-profile=b6c6a3f07e5ddefc"></script></body>
 </html>

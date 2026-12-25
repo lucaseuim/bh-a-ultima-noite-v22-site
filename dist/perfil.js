@@ -223,6 +223,9 @@ async function nomesLocais(){
 function iniciarPerfil(){
  const f=document.querySelector('#perfil'),msg=document.querySelector('#msg')
  let novo=false,ocupado=false
+ let perfilAutenticado=null
+ Object.defineProperty(window,'bhPerfilAutenticado',{get:()=>perfilAutenticado,configurable:false})
+ Object.defineProperty(window,'bhPerfil',{get:()=>perfilAutenticado||'guest',set:()=>{},configurable:false})
  let anterior=''
  try{anterior=localStorage.getItem('bh:ultimo-perfil')||''}catch{}
  let editou=false
@@ -252,7 +255,7 @@ function iniciarPerfil(){
   // A autenticação de uma cópia não identifica o dono do checkpoint que
   // usa somente o nome. Não abra a partida enquanto essa identidade é ambígua.
   if(conta.conflitoIdentidade)throw Error(AVISO_CONFLITO_PERFIL+' A partida não foi iniciada para não misturar salvamentos.')
-  window.bhPerfil=nome?'p:'+nome.trim().toLowerCase():'guest'
+  perfilAutenticado=nome?'p:'+nome.trim().toLowerCase():'guest'
   if(window.bhPerfil==='p:lucas'){
    try{if(localStorage.getItem('bh:modelo:p:lucas')===null)localStorage.setItem('bh:modelo:p:lucas','625')}catch{}
   }
