@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
-	<head><meta name="bh-build" content="33633f83874afea1">
-<meta name="bh-runtime" content="c69206b1f268f274">
+	<head><meta name="bh-build" content="e4ced327a4302f0e">
+<meta name="bh-runtime" content="f52a4a11522fbf72">
 
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, viewport-fit=cover, user-scalable=no, initial-scale=1.0">
@@ -13,7 +13,7 @@
           motorBH.rel='preload';
           motorBH.as='fetch';
           motorBH.crossOrigin='anonymous';
-          motorBH.href='motor.bin?bh-runtime=c69206b1f268f274';
+          motorBH.href='motor.bin?bh-runtime=f52a4a11522fbf72';
           document.head.appendChild(motorBH);
         }
         </script>
@@ -322,7 +322,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
   const canvas = document.getElementById("canvas");
   const retryKey = "bh:retry";
   const nativeAlert = window.alert.bind(window);
-  let lost = false, timer = null, reloading = false, automatic = false;
+  let lost = false, reloading = false;
   // Vigia apenas uma preparação solo autorizada pelo jogador. Se a aba ainda
   // responder mas a montagem parar, oferece uma saída sem apagar o checkpoint.
   let startupTimer = null, startupDialog = null, startupOwner = null;
@@ -379,13 +379,8 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
     try { sessionStorage.setItem("bh:iniciando:" + startupOwner,String(Date.now())); } catch {}
     window.bhEtapaPreparacao();
   };
-  const lastRetry = () => {
-    try { return Number(sessionStorage.getItem(retryKey)) || 0; }
-    catch { return null; }
-  };
-  const recover = (auto = false) => {
+  const recover = () => {
     if (reloading) return;
-    clearTimeout(timer);
     const persist = (key, value) => {
       try {
         sessionStorage.setItem(key, value);
@@ -401,12 +396,10 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
     const resume = !saved || persist(resumeKey, String(Date.now()));
     const named = typeof window.bhPerfil === 'string' && window.bhPerfil.startsWith('p:');
     const returnProfile = !named || persist('bh:login-retorno',window.bhPerfil.slice(2));
-    // Never auto-reload without a persisted cooldown: a valid local save
-    // plus blocked session storage would otherwise loop on every page load.
-    // A named recovery also needs its marker to avoid entering residual guest.
-    if (auto && (!cooldown || !returnProfile || !resume)) {
+    // A user chose to re-open; never discard the checkpoint. If session
+    // storage is unavailable, the profile's usual manual resume still works.
+    if (!cooldown || !returnProfile || !resume) {
       try { sessionStorage.removeItem(resumeKey); } catch {}
-      automatic = false; showDialog(); return;
     }
     reloading = true;
     location.reload();
@@ -435,10 +428,9 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
     window.bhContextLost = true;
     try { saved = !!window.bhLer?.(); } catch {}
     try { window.bhCongelar?.(); } catch {}
-    const previous = lastRetry();
-    automatic = saved && previous !== null && Date.now() - previous > 300000;
-    console.info("BH_CONTEXT_LOST", {saved, automatic});
-    if (automatic) { scheduleRecovery(); return; }
+    console.info("BH_CONTEXT_LOST", {saved, automatic:false});
+    // A restart in the middle of the match looks like a crash. A deliberate
+    // click is required even when a checkpoint exists; no timer reloads.
     showDialog();
   }
   function showDialog() {
@@ -447,24 +439,22 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
     const btn = document.createElement("button");
     dlg.style.cssText = "position:fixed;z-index:12000;left:50%;bottom:7%;transform:translateX(-50%);width:80vw;max-width:min(340px,80vw);background:#151b26;color:white;border:1px solid #677080;border-radius:12px;padding:22px;font:16px system-ui";
     dlg.oncancel = e => e.preventDefault();
-    label.textContent = automatic ? "Recuperando sua partida do último ponto salvo…" :
-      saved ? "Partida salva. Toque para retomar." :
+    label.textContent = saved ? "Renderização interrompida. Seu último ponto salvo foi preservado. Toque para retomar." :
       "A renderização foi interrompida antes de salvar. Tente reabrir o jogo.";
     btn.textContent = saved ? (window.bhPerfil==="guest"?"Continuar partida salva":"Entrar e continuar partida") : "Reabrir jogo";
     btn.style.cssText = "padding:12px 18px;border-radius:10px;font:inherit";
-    btn.onclick = () => { clearTimeout(timer); btn.disabled = true; recover(); };
+    btn.onclick = () => { btn.disabled = true; recover(); };
     dlg.append(label, btn);
     document.body.append(dlg);
     dlg.setAttribute("role","status");
-    scheduleRecovery();
   }
-  function scheduleRecovery() {
-    clearTimeout(timer);
-    if (lost && automatic && !reloading && !document.hidden) {
-      timer = setTimeout(() => { if (!document.hidden) recover(true); }, 350);
+  // Notification distinct from focus: Safari can hide a tab without a
+  // reliable native focus signal. The engine only pauses its solo rendering.
+  document.addEventListener("visibilitychange", () => {
+    if (!lost && !reloading) {
+      try { window.bhVisibilidade?.(!!document.hidden); } catch {}
     }
-  }
-  document.addEventListener("visibilitychange", scheduleRecovery);
+  });
   canvas?.addEventListener("webglcontextrestored", () => {
     if (lost) console.info("BH_CONTEXT_RESTORED: checkpoint recovery required");
   });
@@ -479,11 +469,11 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
 
 
 </script>
-<script src="index.js?bh-runtime=c69206b1f268f274"></script>
+<script src="index.js?bh-runtime=f52a4a11522fbf72"></script>
 		<script>
 window.jogarBH=function(){
 document.body.classList.add('em-jogo');
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-a4e4976c5b3e47b5.pck","experimentalVK":true,"fileSizes":{"bh-a4e4976c5b3e47b5.pck":95154156,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-c279bba8f0fe6c03.pck","experimentalVK":true,"fileSizes":{"bh-c279bba8f0fe6c03.pck":95160848,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
 const GODOT_THREADS_ENABLED = false;
 const canvasBH = document.getElementById("canvas");
 const iosBH = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
