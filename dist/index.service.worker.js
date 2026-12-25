@@ -4,7 +4,7 @@
 // Incrementing CACHE_VERSION will kick off the install event and force
 // previously cached resources to be updated from the network.
 /** @type {string} */
-const CACHE_VERSION = 'bh-b5c88bba1ae01c40-devoradora-carga2-shell919c640b94c6742e';
+const CACHE_VERSION = 'bh-eabc5151de561dfd-devoradora-carga2-shell1df03ab4de4ff3f8';
 /** @type {string} */
 const CACHE_PREFIX = 'BH — A Última No-sw-cache-';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
@@ -17,7 +17,7 @@ const ENSURE_CROSSORIGIN_ISOLATION_HEADERS = true;
 const CACHED_FILES = ["index.manifest.json","index.png","index.144x144.png","index.180x180.png","index.512x512.png","index.apple-touch-icon.png","radio.js","perfil.js?v=login7&bh-profile=b6c6a3f07e5ddefc","rua.png","menu-praca-sete.png","index.html","index.js?bh-runtime=c69206b1f268f274","index.offline.html","index.icon.png","apple-touch-icon.png","index.audio.worklet.js?bh-runtime=c69206b1f268f274","index.audio.position.worklet.js?bh-runtime=c69206b1f268f274"];
 // Files that we might not want the user to preload, and will only be cached on first load.
 /** @type {string[]} */
-const CACHEABLE_FILES = ["motor.bin?bh-runtime=c69206b1f268f274","bh-b5c88bba1ae01c40.pck"];
+const CACHEABLE_FILES = ["motor.bin?bh-runtime=c69206b1f268f274","bh-eabc5151de561dfd.pck"];
 const FULL_CACHE = CACHED_FILES.concat(CACHEABLE_FILES);
 
 self.addEventListener('install', (event) => {
