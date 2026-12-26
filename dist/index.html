@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
-	<head><meta name="bh-build" content="94a2e72ba1e10233">
+	<head><meta name="bh-build" content="e9dd8d25283c9756">
 <meta name="bh-runtime" content="6162947a1608b01d">
 <meta http-equiv="Content-Security-Policy" content="form-action 'none'; base-uri 'none'; object-src 'none'"><meta name="referrer" content="no-referrer">
 		<meta charset="utf-8">
@@ -205,7 +205,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
   const emJogo = () => document.body.classList.contains('em-jogo');
   let ultimaConsulta = 0;
   botao.addEventListener('click', () => {
-    if (pendente && window.bhNoMenu) location.reload();
+    if (!emJogo() || (pendente && window.bhNoMenu)) location.reload();
   });
   window.bhMenuAtualizacoes = noMenu => {
     window.bhNoMenu = noMenu;
@@ -235,6 +235,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
       botao.hidden = !window.bhNoMenu;
       return;
     }
+    botao.hidden = false; // Oferecer atualização mesmo com autofill ou digitação no login.
     if (!autoAtualizacao) return; // Sem armazenamento de controle, só atualização manual.
     const form = document.querySelector('#perfil');
     if (digitando || !form || form.senha.value || form.contains(document.activeElement)) return;
@@ -251,7 +252,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
         ultima = Date.now();
         try { await comPrazoAtualizacao(8000,() => registro.update()); } catch (_) {}
       }
-      if (!emJogo() && digitando) return;
+      // A consulta não altera campos nem recarrega enquanto o usuário digita.
       const html = await comPrazoAtualizacao(12000,async signal => {
         const resposta = await fetch(new URL('index.html', escopo), {cache:'no-store', signal});
         return resposta.ok ? await resposta.text() : null;
@@ -289,6 +290,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
   sw?.addEventListener('controllerchange', () => verificar(true));
   window.addEventListener('pageshow', e => verificar(e.persisted));
   window.addEventListener('focus', () => verificar());
+  document.querySelector('#perfil')?.addEventListener('submit', () => { setTimeout(() => verificar(true), 0); });
   setInterval(() => verificar(), 240000);
   window.addEventListener('online', () => verificar(true));
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { aplicar(); verificar(true); } });
@@ -710,5 +712,5 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
   }
  }
 })();</script>
-<script src="perfil.js?v=login7&bh-profile=faae9e85eb967aa3"></script></body>
+<script src="perfil.js?v=login7&bh-profile=84bffae0fdf12271"></script></body>
 </html>
