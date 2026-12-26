@@ -81,7 +81,7 @@ async function fontesPerfil(id){
 }
 // Só considere reservas locais criadas pelo próprio reparo, do mesmo ID e sal.
 // Nunca tente senhas alternativas e nunca consulte a rede.
-async function reservasPerfil(id,sal){
+async function reservasPerfil(id,sal=null){
  const prefixo='bh:perfil-reserva:'+id.slice('bh:perfil:'.length)+':'
  const chaves=new Map()
  const prefixoValido=k=>typeof k==='string'&&k.startsWith(prefixo)&&/^[a-f0-9]{64}$/.test(k.slice(prefixo.length))
@@ -119,7 +119,7 @@ async function reservasPerfil(id,sal){
  for(const {k,raw} of chaves.values()){
   if(vistos.has(raw))continue
   const conta=lerRegistroPerfil(raw)
-  if(!conta||!salIgual(conta.sal,sal))continue
+  if(!conta||(sal&&!salIgual(conta.sal,sal)))continue
   // Não aceite uma entrada renomeada nem uma reserva alterada.
   try{if(await chaveReservaPerfil(id,raw)!==k)continue}catch{continue}
   vistos.add(raw)
@@ -220,7 +220,7 @@ async function abrirPerfil(id,senha,novo,opcional,inicial){
  }
  let sal,key,xp=inicial,rev=0,fila=Promise.resolve(),conflitoIdentidade=false
  if(novo){
-  if(fontes.some(f=>f.conta))throw Error('Esse nome já existe neste dispositivo.')
+  if(fontes.some(f=>f.conta)||(await reservasPerfil(id)).length)throw Error('Esse nome já existe neste dispositivo.')
   if(local||backup)throw Error('Cópia local danificada. Preserve os dados do outro aparelho.')
   sal=bytes(16)
   key=await chave(senha,sal)
@@ -228,10 +228,20 @@ async function abrirPerfil(id,senha,novo,opcional,inicial){
   await gravar(id,key,sal,xp,rev,!erroLocal,!erroDB)
  }else{
   const candidatos=fontes.filter(f=>f.conta).sort((a,b)=>revisaoPerfil(b.conta)-revisaoPerfil(a.conta))
+  // Sem réplicas legíveis, aceite somente reservas íntegras com uma única
+  // identidade estrutural e autenticação pela senha fornecida.
+  let apenasReservas=false
   if(!candidatos.length){
-   if(local||backup)throw Error('Cópia local danificada. Preserve os dados do outro aparelho.')
-   if(opcional)return null
-   throw Error('Perfil local ausente. Confira o nome e abra o jogo no navegador onde criou o perfil. Não apague os dados do aparelho antigo.')
+   const reservas=await reservasPerfil(id)
+   if(reservas.length){
+    if(reservas.some(f=>!salIgual(f.conta.sal,reservas[0].conta.sal)))throw Error(AVISO_CONFLITO_PERFIL)
+    candidatos.push(...reservas)
+    apenasReservas=true
+   }else{
+    if(local||backup)throw Error('Cópia local danificada. Preserve os dados do outro aparelho.')
+    if(opcional)return null
+    throw Error('Perfil local ausente. Confira o nome e abra o jogo no navegador onde criou o perfil. Não apague os dados do aparelho antigo.')
+   }
   }
   // Uma cópia pode estar ilegível ou ter sido recriada com outra senha.
   // Autentique cada identidade separadamente; não misture os seus pontos.
@@ -246,7 +256,7 @@ async function abrirPerfil(id,senha,novo,opcional,inicial){
   for(const grupo of grupos){
    let chaveGrupo
    try{chaveGrupo=await chave(senha,grupo.sal);chaveDerivada=true}catch{erroCripto=true;continue}
-   let escolhido=null,valorGrupo=0,revGrupo=0,deReserva=false
+   let escolhido=null,valorGrupo=0,revGrupo=0,deReserva=apenasReservas
    const validos=new Set(),vistos=new Set(),comRevisao=grupo.candidatos.some(f=>revisaoPerfil(f.conta)>0)
    for(const f of grupo.candidatos){
     if(vistos.has(f.raw))continue
@@ -254,7 +264,7 @@ async function abrirPerfil(id,senha,novo,opcional,inicial){
     try{
      const valor=await pontosRegistro(f.conta,chaveGrupo)
      validos.add(f.raw)
-     if(!escolhido||(comRevisao&&valor>valorGrupo)){
+     if(!escolhido||((comRevisao||apenasReservas)&&valor>valorGrupo)){
       escolhido=f;valorGrupo=valor;revGrupo=revisaoPerfil(f.conta)
      }
     }catch(err){if(err?.name&&err.name!=='OperationError'&&err.name!=='DataError'&&err.name!=='Error')erroCripto=true}
