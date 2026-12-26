@@ -4,7 +4,7 @@
 // Incrementing CACHE_VERSION will kick off the install event and force
 // previously cached resources to be updated from the network.
 /** @type {string} */
-const CACHE_VERSION = 'bh-3957c561c267ec31-devoradora-carga2-shell6182ea287c03fffb';
+const CACHE_VERSION = 'bh-077b7d176f29a0f5-devoradora-carga2-shellbde311740f5966ea';
 /** @type {string} */
 const CACHE_PREFIX = 'BH — A Última No-sw-cache-';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
@@ -14,10 +14,10 @@ const OFFLINE_URL = 'index.offline.html';
 const ENSURE_CROSSORIGIN_ISOLATION_HEADERS = true;
 // Files that will be cached on load.
 /** @type {string[]} */
-const CACHED_FILES = ["index.manifest.json","index.png","index.144x144.png","index.180x180.png","index.512x512.png","index.apple-touch-icon.png","radio.js","perfil.js?v=login7&bh-profile=b6c6a3f07e5ddefc","rua.png","menu-praca-sete.png","index.html","index.js?bh-runtime=f798414701ec0bdc","index.offline.html","index.icon.png","apple-touch-icon.png","index.audio.worklet.js?bh-runtime=f798414701ec0bdc","index.audio.position.worklet.js?bh-runtime=f798414701ec0bdc"];
+const CACHED_FILES = ["index.manifest.json","index.png","index.144x144.png","index.180x180.png","index.512x512.png","index.apple-touch-icon.png","radio.js","perfil.js?v=login7&bh-profile=b6c6a3f07e5ddefc","rua.png","menu-praca-sete.png","index.html","index.js?bh-runtime=51e65a77f18094b0","index.offline.html","index.icon.png","apple-touch-icon.png","index.audio.worklet.js?bh-runtime=51e65a77f18094b0","index.audio.position.worklet.js?bh-runtime=51e65a77f18094b0"];
 // Files that we might not want the user to preload, and will only be cached on first load.
 /** @type {string[]} */
-const CACHEABLE_FILES = ["motor.bin?bh-runtime=f798414701ec0bdc","bh-3957c561c267ec31.pck","bh-3957c561c267ec31.pck.part1"];
+const CACHEABLE_FILES = ["motor.bin?bh-runtime=51e65a77f18094b0","bh-077b7d176f29a0f5.pck","bh-077b7d176f29a0f5.pck.part1"];
 const FULL_CACHE = CACHED_FILES.concat(CACHEABLE_FILES);
 
 self.addEventListener('install', (event) => {
