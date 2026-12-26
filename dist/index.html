@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
-	<head><meta name="bh-build" content="6d666fab9a4ece67">
+	<head><meta name="bh-build" content="a7d26f4e5b192c08">
 <meta name="bh-runtime" content="263f8731c4784698">
 
 		<meta charset="utf-8">
@@ -8,7 +8,7 @@
 		<title>BH — A Última Noite</title>
         <script>
         // Adiantar somente o motor durante o login. Respeitar a economia de dados.
-        if (!navigator.connection?.saveData) {
+        if (!navigator.connection?.saveData && !/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) && !(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
           const motorBH=document.createElement('link');
           motorBH.rel='preload';
           motorBH.as='fetch';
@@ -392,8 +392,8 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
     // Marcar a intenção de retomar separadamente do cooldown de proteção.
     // Uma abertura normal com checkpoint nunca inicia construção sozinha.
     const resumeKey = "bh:retomar-contexto:" + owner;
-    if (!saved) try { sessionStorage.removeItem(resumeKey); } catch {}
-    const resume = !saved || persist(resumeKey, String(Date.now()));
+    if (!saved && !salaSalva) try { sessionStorage.removeItem(resumeKey); } catch {}
+    const resume = (!saved && !salaSalva) || persist(resumeKey, String(Date.now()));
     const named = typeof window.bhPerfil === 'string' && window.bhPerfil.startsWith('p:');
     const returnProfile = !named || persist('bh:login-retorno',window.bhPerfil.slice(2));
     // A user chose to re-open; never discard the checkpoint. If session
@@ -419,7 +419,14 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
         Number.isFinite(stamp) && stamp > 0 && now >= stamp && now - stamp < 600000;
     } catch { return false; }
   };
-  let saved = false;
+  let saved = false, salaSalva = false;
+  function temConviteSalvo() {
+    const key = "bh:rtc-sala:" + ownerAtual();
+    for (const tipo of ["sessionStorage", "localStorage"]) {
+      try { if (/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/.test(window[tipo].getItem(key) || "")) return true; } catch {}
+    }
+    return false;
+  }
   function contextLost(event) {
     event?.preventDefault();
     if (lost) return;
@@ -427,6 +434,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
     window.bhFimPreparacao();
     window.bhContextLost = true;
     try { saved = !!window.bhLer?.(); } catch {}
+    salaSalva = temConviteSalvo();
     try { window.bhCongelar?.(); } catch {}
     console.info("BH_CONTEXT_LOST", {saved, automatic:false});
     // A restart in the middle of the match looks like a crash. A deliberate
@@ -439,9 +447,10 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
     const btn = document.createElement("button");
     dlg.style.cssText = "position:fixed;z-index:12000;left:50%;bottom:7%;transform:translateX(-50%);width:80vw;max-width:min(340px,80vw);background:#151b26;color:white;border:1px solid #677080;border-radius:12px;padding:22px;font:16px system-ui";
     dlg.oncancel = e => e.preventDefault();
-    label.textContent = saved ? "Renderização interrompida. Seu último ponto salvo foi preservado. Toque para retomar." :
+    label.textContent = salaSalva ? "Renderização interrompida. O convite foi preservado; você pode tentar retornar à sala se ela ainda estiver disponível." :
+      saved ? "Renderização interrompida. Seu último ponto salvo foi preservado. Toque para retomar." :
       "A renderização foi interrompida antes de salvar. Tente reabrir o jogo.";
-    btn.textContent = saved ? (window.bhPerfil==="guest"?"Continuar partida salva":"Entrar e continuar partida") : "Reabrir jogo";
+    btn.textContent = salaSalva ? "Tentar voltar à sala" : saved ? (window.bhPerfil==="guest"?"Continuar partida salva":"Entrar e continuar partida") : "Reabrir jogo";
     btn.style.cssText = "padding:12px 18px;border-radius:10px;font:inherit";
     btn.onclick = () => { btn.disabled = true; recover(); };
     dlg.append(label, btn);
@@ -486,9 +495,18 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
   canvasBH.style.setProperty("height", "100vh", "important");
   // Limitar pixels da interface separadamente da resolução adaptativa do cenário.
   const testeGrafico = new URLSearchParams(location.search).get("teste-grafico") || "nitido";
+  let ultimaMedidaBH = null;
   const ajustarCanvas = () => {
+    if (document.hidden || window.bhContextLost) return;
     const { width, height } = canvasBH.getBoundingClientRect();
-    if (width < 1 || height < 1) return;
+    if (width < 1 || height < 1 || (ultimaMedidaBH && height > width)) return;
+    // A barra do Safari e o teclado virtual podem disparar vários resizes.
+    // Não realocar os buffers 3D por pequenas variações de altura.
+    const focado = document.activeElement;
+    if (focado && (focado.matches?.('input,textarea,[contenteditable=true]'))) return;
+    if (ultimaMedidaBH && Math.abs(width-ultimaMedidaBH.width)<8 &&
+        Math.abs(height-ultimaMedidaBH.height)<32) return;
+    ultimaMedidaBH={width,height};
     const ladoMaior = Math.max(width, height);
     const escalaBase = Math.min(1, (iosBH ? 960 : 1152) / ladoMaior);
     let escala = escalaBase;
@@ -511,7 +529,11 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
     if (canvasBH.height !== h) canvasBH.height = h;
   };
   ajustarCanvas();
-  let resizeBH; window.addEventListener("resize",()=>{clearTimeout(resizeBH);resizeBH=setTimeout(ajustarCanvas,220)}, { passive: true });
+  let resizeBH;
+  const agendarCanvasBH=()=>{clearTimeout(resizeBH);resizeBH=setTimeout(ajustarCanvas,350)};
+  window.addEventListener("resize",agendarCanvasBH,{passive:true});
+  document.addEventListener("focusout",agendarCanvasBH);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)agendarCanvasBH()});
 }
 (function () {
  const overlay=document.getElementById('status');
@@ -568,7 +590,7 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
    fail('Não foi possível carregar o motor 3D. Confira a conexão e abra o endereço HTTPS em um navegador atualizado.');
    return;
   }
-  if(!supports3D()){
+  if(!iosBH && !supports3D()){
    await new Promise(resolve=>setTimeout(resolve,900));
    if(!supports3D()){
     progress.style.display='none';
@@ -674,12 +696,14 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
    sessionStorage.removeItem('bh:login-retorno');
   }
  }catch{}
- window.bhProtecao=()=>{try{return Date.now()-Number(sessionStorage.getItem('bh:retry'))<1800000}catch{return false}};
+ // Retomar uma partida não deve selecionar gráficos reduzidos automaticamente.
+ window.bhRetornoContexto=()=>{try{const t=Number(sessionStorage.getItem('bh:retry'));return t>0&&Date.now()>=t&&Date.now()-t<1800000}catch{return false}};
+ window.bhProtecao=()=>new URLSearchParams(location.search).get('teste-grafico')==='leve';
  const s=ler();
  if(s && !retornoPerfil){
   if(!form || window.bhPerfil!=='guest')return;
   document.querySelector('#msg').textContent=s.owner==='guest'?'Partida de convidado salva nesta aba.':'Entre no mesmo perfil para recuperar a partida.';
-  if(s.owner==='guest' && window.bhProtecao()){
+  if(s.owner==='guest' && window.bhRetornoContexto()){
    const recuperarConvidado=()=>{if(document.querySelector('#perfil')===form && window.bhPerfil==='guest')form.visita.click();};
    if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',recuperarConvidado,{once:true});
    else setTimeout(recuperarConvidado,0);

@@ -4,7 +4,7 @@
 // Incrementing CACHE_VERSION will kick off the install event and force
 // previously cached resources to be updated from the network.
 /** @type {string} */
-const CACHE_VERSION = 'bh-6a32edf160195dbb-devoradora-carga2-shell6d666fab9a4ece67';
+const CACHE_VERSION = 'bh-6a32edf160195dbb-devoradora-carga2-shella7d26f4e5b192c08';
 /** @type {string} */
 const CACHE_PREFIX = 'BH — A Última No-sw-cache-';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
@@ -98,7 +98,14 @@ async function fetchAndCache(event, cache, isCacheable) {
 		response = ensureCrossOriginIsolationHeaders(response);
 	}
 
-	if (isCacheable && response.ok && response.status !== 206) {
+	// Safari's network/CacheStorage tee can buffer large PCK parts in parallel
+    // with the game's owned buffer. Reuse existing entries but do not clone
+    // large cold downloads on mobile. Standard HTTP cache still applies.
+    const mobile = /iPhone|iPad|iPod|Android/i.test(self.navigator?.userAgent || '') ||
+        (/Macintosh/i.test(self.navigator?.userAgent || '') && /Mobile/i.test(self.navigator?.userAgent || ''));
+    const large = /\/bh-[0-9a-f]+\.pck(?:\.part\d+)?(?:\?|$)/i.test(event.request.url) ||
+        /\/motor\.bin(?:\?|$)/i.test(event.request.url);
+    if (isCacheable && response.ok && response.status !== 206 && !(mobile && large)) {
 		// And update the cache
 		cache.put(event.request, response.clone()).catch(() => {});
 	}
