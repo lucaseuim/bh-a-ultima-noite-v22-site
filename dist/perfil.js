@@ -79,6 +79,54 @@ async function fontesPerfil(id){
  try{backup=await copiaPerfil(id)}catch(err){erroDB=err}
  return {local,backup,erroDB,erroLocal,fontes:[{raw:local,conta:lerRegistroPerfil(local)},{raw:backup,conta:lerRegistroPerfil(backup)}]}
 }
+// Só considere reservas locais criadas pelo próprio reparo, do mesmo ID e sal.
+// Nunca tente senhas alternativas e nunca consulte a rede.
+async function reservasPerfil(id,sal){
+ const prefixo='bh:perfil-reserva:'+id.slice('bh:perfil:'.length)+':'
+ const chaves=new Map()
+ const prefixoValido=k=>typeof k==='string'&&k.startsWith(prefixo)&&/^[a-f0-9]{64}$/.test(k.slice(prefixo.length))
+ function incluir(k,raw){
+  if(prefixoValido(k)&&typeof raw==='string'&&!chaves.has(k+'\0'+raw))chaves.set(k+'\0'+raw,{k,raw})
+ }
+ try{
+  for(let i=0;i<localStorage.length;i++){
+   const k=localStorage.key(i)
+   if(prefixoValido(k))incluir(k,localStorage.getItem(k))
+  }
+ }catch{}
+ try{
+  const db=await perfilDB()
+  try{
+   const registros=await new Promise((resolve,reject)=>{
+    const tx=db.transaction('perfis','readonly'),store=tx.objectStore('perfis')
+    const req=store.getAllKeys()
+    const valores=[]
+    const timer=setTimeout(()=>{try{tx.abort()}catch{};reject(Error('Tempo esgotado ao consultar reservas.'))},3500)
+    req.onsuccess=()=>{
+     for(const k of req.result){
+      if(!prefixoValido(k))continue
+      const r=store.get(k)
+      r.onsuccess=()=>{if(typeof r.result==='string')valores.push([k,r.result])}
+     }
+    }
+    tx.oncomplete=()=>{clearTimeout(timer);resolve(valores)}
+    tx.onerror=tx.onabort=()=>{clearTimeout(timer);reject(tx.error)}
+   })
+   for(const [k,raw] of registros)incluir(k,raw)
+  }finally{db.close()}
+ }catch{}
+ const candidatos=[],vistos=new Set()
+ for(const {k,raw} of chaves.values()){
+  if(vistos.has(raw))continue
+  const conta=lerRegistroPerfil(raw)
+  if(!conta||!salIgual(conta.sal,sal))continue
+  // Não aceite uma entrada renomeada nem uma reserva alterada.
+  try{if(await chaveReservaPerfil(id,raw)!==k)continue}catch{continue}
+  vistos.add(raw)
+  candidatos.push({raw,conta})
+ }
+ return candidatos
+}
 // Arquive a cópia antiga antes de reparar. A reserva contém somente o
 // registro criptografado já existente, nunca a senha, e não é um perfil.
 async function chaveReservaPerfil(id,raw){
@@ -87,7 +135,7 @@ async function chaveReservaPerfil(id,raw){
  const hex=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('')
  return 'bh:perfil-reserva:'+id.slice('bh:perfil:'.length)+':'+hex
 }
-async function repararLocalPerfil(id,esperado,registro){
+async function repararLocalPerfil(id,esperado,registro,soArquivar=false){
  // Se faltar espaço para preservar a cópia danificada, não a sobrescreva.
  try{
   if(localStorage.getItem(id)!==esperado)return false
@@ -98,11 +146,12 @@ async function repararLocalPerfil(id,esperado,registro){
    if(localStorage.getItem(reserva)!==esperado)return false
   }
   if(localStorage.getItem(id)!==esperado)return false
+  if(soArquivar)return true
   localStorage.setItem(id,registro)
   return localStorage.getItem(id)===registro
  }catch{return false}
 }
-async function repararBackupPerfil(id,esperado,registro){
+async function repararBackupPerfil(id,esperado,registro,soArquivar=false){
  const reserva=esperado==null?null:await chaveReservaPerfil(id,esperado)
  const db=await perfilDB()
  try{return await new Promise((resolve,reject)=>{
@@ -114,7 +163,7 @@ async function repararBackupPerfil(id,esperado,registro){
    // CAS dentro da mesma transação: não perder progresso concorrente.
    if((req.result??null)!==(esperado??null))return
    if(reserva)store.put(esperado,reserva)
-   store.put(registro,id)
+   if(!soArquivar)store.put(registro,id)
    reparou=true
   }
   tx.oncomplete=()=>{clearTimeout(timer);resolve(reparou)}
@@ -197,7 +246,7 @@ async function abrirPerfil(id,senha,novo,opcional,inicial){
   for(const grupo of grupos){
    let chaveGrupo
    try{chaveGrupo=await chave(senha,grupo.sal);chaveDerivada=true}catch{erroCripto=true;continue}
-   let escolhido=null,valorGrupo=0,revGrupo=0
+   let escolhido=null,valorGrupo=0,revGrupo=0,deReserva=false
    const validos=new Set(),vistos=new Set(),comRevisao=grupo.candidatos.some(f=>revisaoPerfil(f.conta)>0)
    for(const f of grupo.candidatos){
     if(vistos.has(f.raw))continue
@@ -210,7 +259,24 @@ async function abrirPerfil(id,senha,novo,opcional,inicial){
      }
     }catch(err){if(err?.name&&err.name!=='OperationError'&&err.name!=='DataError'&&err.name!=='Error')erroCripto=true}
    }
-   if(escolhido)autenticados.push({grupo,chaveGrupo,escolhido,valorGrupo,revGrupo,validos})
+   // Somente quando nenhuma réplica atual autentica e há uma única
+   // identidade estrutural. Em conflito de sal não restaure nada.
+   if(!escolhido&&grupos.length===1&&!erroCripto){
+    const reservas=await reservasPerfil(id,grupo.sal)
+    for(const f of reservas){
+     if(vistos.has(f.raw))continue
+     vistos.add(f.raw)
+     try{
+      const valor=await pontosRegistro(f.conta,chaveGrupo)
+      validos.add(f.raw)
+      const revisao=revisaoPerfil(f.conta)
+      if(!escolhido||valor>valorGrupo||(valor===valorGrupo&&revisao>revGrupo)){
+       escolhido=f;valorGrupo=valor;revGrupo=revisao;deReserva=true
+      }
+     }catch(err){if(err?.name&&err.name!=='OperationError'&&err.name!=='DataError'&&err.name!=='Error')erroCripto=true}
+    }
+   }
+   if(escolhido)autenticados.push({grupo,chaveGrupo,escolhido,valorGrupo,revGrupo,validos,deReserva})
   }
   if(!autenticados.length)throw Error(!chaveDerivada||erroCripto?AVISO_CRIPTO:AVISO_ILEGIVEL)
   if(autenticados.length>1)throw Error('Duas cópias distintas autenticaram este nome. Preserve os dados e entre no aparelho original.')
@@ -222,6 +288,22 @@ async function abrirPerfil(id,senha,novo,opcional,inicial){
   // Registros legados divergentes sem revisão não têm uma ordem conhecida:
   // preserve ambas as cópias até a próxima gravação solicitada pelo jogo.
   const podeRestaurar=f=>f.raw!==escolhido.raw&&(!f.conta||!autenticado.validos.has(f.raw)||rev>revisaoPerfil(f.conta))
+  if(autenticado.deReserva){
+   // Restauração de reserva só inicia partida após preservar ambas as
+   // réplicas originais na sua própria área de armazenamento. Não deixe
+   // uma gravação de XP posterior sobrescrever cópia não arquivada.
+   const falha=()=>Error('Reserva válida encontrada, mas não foi possível preservar todas as cópias atuais. Feche outras abas e tente novamente. Não apague os dados.')
+   if(conflito||erroCripto||erroLocal||erroDB)throw falha()
+   const atuais=await fontesPerfil(id)
+   if(atuais.erroLocal||atuais.erroDB||atuais.local!==local||(atuais.backup??null)!==(backup??null))throw falha()
+   conferirSal(atuais.fontes,sal)
+   // Arquive as duas réplicas antes de alterar qualquer uma delas:
+   // quota indisponível no IDB jamais deve restaurar apenas o local.
+   if(!(await repararLocalPerfil(id,local,escolhido.raw,true)))throw falha()
+   try{if(!(await repararBackupPerfil(id,backup,escolhido.raw,true)))throw falha()}catch{throw falha()}
+   if(!(await repararLocalPerfil(id,local,escolhido.raw)))throw falha()
+   try{if(!(await repararBackupPerfil(id,backup,escolhido.raw)))throw falha()}catch{throw falha()}
+  }else{
   if(!conflito&&!erroCripto&&!erroLocal&&podeRestaurar(fontes[0]))await repararLocalPerfil(id,local,escolhido.raw)
   if(!conflito&&!erroCripto&&!erroDB&&podeRestaurar(fontes[1])){
    // Recheck after the login lock is released: do not overwrite a backup
@@ -231,6 +313,7 @@ async function abrirPerfil(id,senha,novo,opcional,inicial){
     conferirSal(atuais.fontes,sal)
     if(!atuais.erroDB&&(atuais.backup??null)===(backup??null))await repararBackupPerfil(id,backup,escolhido.raw)
    }).catch(()=>{})
+  }
   }
   rev=Math.max(rev,...autenticado.grupo.candidatos.map(f=>revisaoPerfil(f.conta)))
  }
