@@ -12,11 +12,33 @@ function sandbox(src,withLocks=false){
   });
   tails.set(name,run.catch(()=>{}));return run;
  }};
- const c=vm.createContext({crypto:webcrypto,TextEncoder,TextDecoder,Date,Uint8Array,setTimeout,clearTimeout,AbortController,navigator:withLocks?{locks}:{},
+ // The production repair uses a read-write IndexedDB transaction rather than
+ // copiaPerfil. Model the get/put/commit callbacks on the same backup map.
+ const mockPerfilDB=async()=>{
+  if(state.dbFail)throw Error('Banco local ocupado');
+  return {close(){},transaction(_store,mode){
+   assert.equal(mode,'readwrite');
+   let aborted=false;
+   const writes=new Map(),tx={error:null,abort(){if(!aborted){aborted=true;tx.onabort?.()}},objectStore(){
+    return {get(key){
+     const req={result:undefined};
+     setImmediate(()=>{
+      if(aborted)return;
+      if(state.dbFail){tx.error=Error('Banco local ocupado');aborted=true;tx.onerror?.();return}
+      req.result=db.get(key);req.onsuccess?.();
+      if(!aborted){for(const [k,v] of writes)db.set(k,v);tx.oncomplete?.()}
+     });
+     return req;
+    },put(value,key){writes.set(key,value);return {}}};
+   }};
+   return tx;
+  }};
+ };
+ const c=vm.createContext({crypto:webcrypto,TextEncoder,TextDecoder,Date,Uint8Array,setTimeout,clearTimeout,AbortController,mockPerfilDB,navigator:withLocks?{locks}:{},
   localStorage:{getItem(id){if(state.localReadFail)throw Error('Local indisponível');return local.get(id)??null},setItem(id,v){if(state.localFail)throw Error('Quota');local.set(id,v)}},
   mockDB:async(id,v)=>{if(state.dbFail)throw Error('Banco local ocupado');if(v===undefined){state.dbReads++;return db.get(id)};db.set(id,v);return id}
  });
- vm.runInContext(src+"\ncopiaPerfil=mockDB;",c);
+ vm.runInContext(src+"\ncopiaPerfil=mockDB;perfilDB=mockPerfilDB;",c);
  return {local,db,state,call:(...args)=>c.abrir(...args)};
 }
 const fs=require('node:fs');
@@ -41,8 +63,11 @@ async function run(){
  await third.salvar(80);f.state.dbFail=false;
  assert.ok(JSON.parse(f.local.get(id)).rev>JSON.parse(f.db.get(id)).rev);
  const fourth=await f.call('qa',pass,false);assert.equal(fourth.xp,80);
- await new Promise(resolve=>setTimeout(resolve,0)); // background backup repair must not delay login
- assert.equal(f.local.get(id),f.db.get(id)); console.log('FIX: local-only save, XP 80 restored to backup');
+ // Allow asynchronous SHA-256 and IndexedDB commit without weakening equality.
+ const repairDeadline=Date.now()+3500;
+ while(f.local.get(id)!==f.db.get(id)&&Date.now()<repairDeadline)await new Promise(resolve=>setTimeout(resolve,10));
+ assert.equal(f.local.get(id),f.db.get(id));
+ assert.ok([...f.db.keys()].some(k=>k.startsWith("bh:perfil-reserva:qa:")),"Backup antigo não foi arquivado"); console.log('FIX: local-only save, XP 80 restored to backup');
 
  await f.call('other','other-pass',true,false,999);
  const beforeLocal=f.local.get(id),beforeDB=f.db.get(id),other=f.db.get(id2);
