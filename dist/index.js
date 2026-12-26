@@ -227,16 +227,95 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
 		]).finally(() => stopTimer());
 	}
 
+
+    // The raw PCK is split only for GitHub Pages' individual file limit.
+    // Fetch each same-origin part in order, stream through existing watchdog.
+    const BH_PACK_PARTS = {"name":"bh-3287aa70197af9bd.pck","bytes":142646044,"sha256":"3287aa70197af9bdffd272a148d814959b3738067df70e3c0bb32e4a9d16973c","parts":[{"name":"bh-3287aa70197af9bd.pck","bytes":75497472,"sha256":"ffb2be59531e85029ada016ec9f06ebcae1997533a347d9d2e0721bd5a4be4b0"},{"name":"bh-3287aa70197af9bd.pck.part1","bytes":67148572,"sha256":"d50740992b5d836f35ee5f104bde7434dcc375f202ebb29f0459f11beed6bfdf"}]};
+    function bhSplitSpec(file) {
+        const name = BH_PACK_PARTS.name;
+        return (file === name || file.endsWith('/' + name)) ? BH_PACK_PARTS : null;
+    }
+    function bhSplitResponse(file, spec, previousAttempt) {
+        const prefix = file.slice(0, file.length - spec.name.length);
+        let index=0, reader=null, partBytes=0, cancelled=false;
+        const stream=new ReadableStream({
+            async pull(controller) {
+                try {
+                    while (!cancelled && index < spec.parts.length) {
+                        const part=spec.parts[index];
+                        if (!reader) {
+                            const url=prefix+part.name+(previousAttempt?'?bh-retry='+Date.now():'');
+                            const response=await fetchHeaders(url,previousAttempt?{cache:'no-store'}:{});
+                            if (cancelled) { response.body?.cancel().catch(()=>{}); return; }
+                            if (!response.ok || response.status!==200 || !response.body) throw new Error('Parte PCK indisponivel: '+part.name);
+                            reader=response.body.getReader();
+                            partBytes=0;
+                        }
+                        const r=await reader.read();
+                        if (cancelled) return;
+                        if (r.done) {
+                            if (partBytes!==part.bytes) throw new Error('Parte PCK incompleta: '+part.name);
+                            reader.releaseLock();reader=null;index++;continue;
+                        }
+                        if (!r.value) continue;
+                        partBytes+=r.value.byteLength;
+                        if (partBytes>part.bytes) throw new Error('Parte PCK excedeu o tamanho esperado: '+part.name);
+                        controller.enqueue(r.value);return;
+                    }
+                    if (!cancelled) controller.close();
+                } catch(error) {
+                    cancelled=true;
+                    if(reader) reader.cancel(error).catch(()=>{});
+                    controller.error(error);
+                }
+            },
+            cancel(reason) {
+                cancelled=true;
+                if(reader) return reader.cancel(reason);
+            }
+        });
+        return Promise.resolve(new Response(stream,{headers:{'Content-Length':String(spec.bytes),'Content-Type':'application/octet-stream'}}));
+    }
+    async function bhSplitIntoOwnedBuffer(response, status) {
+        const destination=status.bhBuffer;
+        if (!(destination instanceof Uint8Array) || destination.byteLength!==status.total) throw new Error('Buffer PCK invalido');
+        const reader=response.body.getReader();
+        let offset=0;
+        try {
+            while (true) {
+                const r=await reader.read();
+                if(r.done)break;
+                if(offset+r.value.byteLength>destination.byteLength)throw new Error('PCK excedeu o tamanho esperado');
+                destination.set(r.value,offset);offset+=r.value.byteLength;
+            }
+            if(offset!==destination.byteLength)throw new Error('PCK incompleto');
+            const owned=destination.buffer;
+            delete status.bhBuffer;
+            return owned;
+        } catch(error) {
+            reader.cancel(error).catch(()=>{});
+            throw error;
+        } finally {
+            reader.releaseLock();
+        }
+    }
+
 	function loadFetch(file, tracker, fileSize, raw) {
 		const previousAttempt = !!tracker[file];
+		const split=bhSplitSpec(file);
+		const reusable=tracker[file]?.bhBuffer;
 		tracker[file] = {
 			total: fileSize || 0,
 			loaded: 0,
 			done: false,
 		};
+		if(split && !raw) {
+			if (fileSize!==split.bytes) throw new Error('Tamanho PCK incompatível com manifesto');
+			tracker[file].bhBuffer = reusable instanceof Uint8Array && reusable.byteLength===fileSize ? reusable : new Uint8Array(fileSize);
+		}
 		const motor = file.endsWith('index.wasm');
     const url = motor ? bhRuntimeAsset('motor.bin') : file;
-    return fetchHeaders(previousAttempt ? url + (url.includes('?') ? '&' : '?') + 'bh-retry=' + Date.now() : url, previousAttempt ? {cache:'no-store'} : {}).then(function (response) {
+    return (split ? bhSplitResponse(file,split,previousAttempt) : fetchHeaders(previousAttempt ? url + (url.includes('?') ? '&' : '?') + 'bh-retry=' + Date.now() : url, previousAttempt ? {cache:'no-store'} : {})).then(function (response) {
         if (motor && response.ok) response = new Response(response.body.pipeThrough(new DecompressionStream('gzip')), {headers:{'Content-Type':'application/wasm'}});
 			if (!response.ok) {
 				return Promise.reject(new Error(`Failed loading file '${file}'`));
@@ -245,7 +324,7 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
 			if (raw) {
 				return Promise.resolve(tr);
 			}
-			return tr.arrayBuffer();
+			return split ? bhSplitIntoOwnedBuffer(tr,tracker[file]) : tr.arrayBuffer();
 		});
 	}
 
@@ -306,7 +385,7 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
 	};
 
 	this.loadPromise = function (file, fileSize, raw = false) {
-		return retry(loadFetch.bind(null, file, loadingFiles, fileSize, raw), DOWNLOAD_ATTEMPTS_MAX).catch(error => { if (loadingFiles[file]) loadingFiles[file].done = true; throw error; });
+		return retry(loadFetch.bind(null, file, loadingFiles, fileSize, raw), DOWNLOAD_ATTEMPTS_MAX).catch(error => { if (loadingFiles[file]) { loadingFiles[file].done = true; delete loadingFiles[file].bhBuffer; } throw error; });
 	};
 
 	this.preloadedFiles = [];
