@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
-	<head><meta name="bh-build" content="6886187ab96f1d45">
+	<head><meta http-equiv="Content-Security-Policy" content="form-action 'none'; base-uri 'none'; object-src 'none'"><meta name="referrer" content="no-referrer"><meta name="bh-build" content="6886187ab96f1d45">
 <meta name="bh-runtime" content="c0b93a0da1bf9143">
 
 		<meta charset="utf-8">
@@ -145,12 +145,12 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
 @media(orientation:portrait){.em-jogo #virar{display:grid;position:fixed;inset:0;z-index:10000;background:#0c1421;color:#ffe6c2;place-content:center;text-align:center;font:600 20px system-ui;padding:24px}}
 </style>
 <section id="entrada"><div id="intro"><div id="titulo"><small>BELO HORIZONTE • MINAS GERAIS</small>BH<br>A ÚLTIMA<br>NOITE</div><p>A chuva cai sobre a Praça Sete. Sobreviva à noite no coração de Belo Horizonte.</p><div id="marcos"><span>Praça Sete</span><span>Modo solo</span><span>30 s para se preparar</span></div></div>
-<form id="perfil">
+<form id="perfil" method="post">
 <header><small>CONTINUE SUA NOITE</small><strong>Entre na cidade</strong></header>
 <small>Perfis locais ficam no navegador em que foram criados.</small>
 <datalist id="perfis-salvos"></datalist>
 <input list="perfis-salvos" name="nome" placeholder="Nome de jogador" aria-label="Nome de jogador" autocomplete="username" required minlength="3" maxlength="32">
-<input name="senha" type="password" placeholder="Senha" aria-label="Senha" autocomplete="current-password" required minlength="8" maxlength="128">
+<input id="senha" type="password" placeholder="Senha" aria-label="Senha" autocomplete="current-password" required minlength="8" maxlength="128">
 <span id="msg" role="status"></span>
 <button name="acessar">Entrar</button>
 <div><button name="troca" type="button">Criar perfil</button><button name="visita" type="button">Jogar como convidado</button></div>
