@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
-	<head><meta name="bh-build" content="dc97c789b7d14f4b">
-<meta name="bh-runtime" content="21f0b77ca208b462">
+	<head><meta name="bh-build" content="fee91c2f82444907">
+<meta name="bh-runtime" content="d148cc7110ba2ced">
 <meta http-equiv="Content-Security-Policy" content="form-action 'none'; base-uri 'none'; object-src 'none'"><meta name="referrer" content="no-referrer">
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, viewport-fit=cover, user-scalable=no, initial-scale=1.0">
@@ -13,7 +13,7 @@
           motorBH.rel='preload';
           motorBH.as='fetch';
           motorBH.crossOrigin='anonymous';
-          motorBH.href='motor.bin?bh-runtime=21f0b77ca208b462';
+          motorBH.href='motor.bin?bh-runtime=d148cc7110ba2ced';
           document.head.appendChild(motorBH);
         }
         </script>
@@ -325,6 +325,56 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
   const retryKey = "bh:retry";
   const nativeAlert = window.alert.bind(window);
   let lost = false, reloading = false;
+  // Diagnóstico exclusivamente local, limitado a três janelas de desempenho.
+  // Não registra conta, apelido, código de sala, senha, chat ou checkpoint.
+  const diagKey = "bh:diag-render:v1", diagLossKey = "bh:diag-render:last-loss:v1";
+  let perfRing = [], lastAction = "";
+  const clippedNumber = x => typeof x==="number" && Number.isFinite(x) && Math.abs(x)<=1e12 ? Math.round(x*100)/100 : null;
+  const safeBuild = () => {
+    const v = document.querySelector?.('meta[name="bh-build"]')?.content || "";
+    return /^[a-f0-9]{16}$/.test(v)?v:"desconhecido";
+  };
+  function persistDiag(key,value) {
+    try { const raw=JSON.stringify(value);if(raw.length<=4096)sessionStorage.setItem(key,raw); } catch {}
+  }
+  window.bhMarcarAcao = action => {
+    const s=String(action);
+    if (/^acao:[0-9]{1,6}$/.test(s) || /^teste:(turno|encerrar_turno|cofre|qg|drone|ap|carro|lancha|igreja|cativeiro|delegacia|incendio|extintor|arcano|tatico|inundacao|pin|analise|itens|slide|emote|defesas)$/.test(s)) lastAction=s;
+  };
+  const safeScene = input => {
+    const s=String(input||"");
+    if(s.startsWith("AP Lucas"))return "Apartamento";
+    if(s.startsWith("QG"))return "QG";
+    if(s.startsWith("Delegacia antiga"))return "Delegacia";
+    if(s.startsWith("Hospital"))return "Hospital";
+    return ["Elevador","CFTV","Cinema","Cine Theatro","Praça Sete","Praça da Estação","Pampulha","Mineirão","Av. Afonso Pena","Cativeiro subterrâneo","Hotel Central • térreo","Livraria • térreo","Projeção"].includes(s)?s:"Outro";
+  };
+  window.bhRegistrarPerf = sample => {
+    if (lost || !sample || typeof sample!=="object")return;
+    const row={t:Date.now(),acao:lastAction,cenario:safeScene(sample.cenario),modo:sample.modo==="visita"?"visita":"partida",online:sample.online===true,canvas:String(sample.canvas||"").replace(/[^0-9.,]/g,"").slice(0,42),reduzido:sample.efeitos_reduzidos===true};
+    for(const k of ['memoria_cpu','video','texturas','buffers','fps','p95_ms','max_ms','draw_calls','escala3d','lod','skin','ticks_pendentes'])row[k]=clippedNumber(sample[k]);
+    perfRing.push(row);
+    if(perfRing.length>3)perfRing.shift();
+    persistDiag(diagKey,{build:safeBuild(),samples:perfRing});
+  };
+  let lossDiag=null;
+  function copiarDiag(btn,dlg){
+    const resumo=JSON.stringify(lossDiag||{build:safeBuild(),cause:"desconhecido",samples:perfRing},null,2);
+    const manual=()=>{
+      const field=document.createElement("textarea");
+      field.readOnly=true;field.value=resumo;
+      field.style.cssText="display:block;width:100%;height:104px;margin-top:8px;font:11px monospace";
+      field.setAttribute("aria-label","Diagnóstico técnico local");
+      dlg.append(field);field.focus?.();field.select?.();
+      btn.textContent="Selecione e copie o diagnóstico";
+    };
+    try {
+      const clip=window.navigator?.clipboard;
+      if(clip?.writeText){clip.writeText(resumo).then(()=>{btn.textContent="Diagnóstico copiado"}).catch(manual);}
+      else manual();
+    }catch{manual()}
+  }
+
   // Vigia apenas uma preparação solo autorizada pelo jogador. Se a aba ainda
   // responder mas a montagem parar, oferece uma saída sem apagar o checkpoint.
   let startupTimer = null, startupDialog = null, startupOwner = null;
@@ -429,7 +479,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
     }
     return false;
   }
-  function contextLost(event) {
+  function contextLost(event,source="webglcontextlost") {
     event?.preventDefault();
     if (lost) return;
     lost = true;
@@ -437,6 +487,8 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
     window.bhContextLost = true;
     try { saved = !!window.bhLer?.(); } catch {}
     salaSalva = temConviteSalvo();
+    lossDiag={build:safeBuild(),cause:source,t:Date.now(),saved:!!saved,convite:!!salaSalva,acao:lastAction,samples:perfRing};
+    persistDiag(diagLossKey,lossDiag);
     try { window.bhCongelar?.(); } catch {}
     console.info("BH_CONTEXT_LOST", {saved, automatic:false});
     // A restart in the middle of the match looks like a crash. A deliberate
@@ -455,7 +507,11 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
     btn.textContent = salaSalva ? "Tentar voltar à sala" : saved ? (window.bhPerfil==="guest"?"Continuar partida salva":"Entrar e continuar partida") : "Reabrir jogo";
     btn.style.cssText = "padding:12px 18px;border-radius:10px;font:inherit";
     btn.onclick = () => { btn.disabled = true; recover(); };
-    dlg.append(label, btn);
+    const copiar=document.createElement("button");
+    copiar.type="button";copiar.textContent="Copiar diagnóstico";
+    copiar.style.cssText="display:block;margin-top:10px;padding:8px 12px;border-radius:8px;font:inherit";
+    copiar.onclick=()=>copiarDiag(copiar,dlg);
+    dlg.append(label,btn,copiar);
     document.body.append(dlg);
     dlg.setAttribute("role","status");
   }
@@ -472,19 +528,17 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
   // Godot Compatibility can emit this native alert while its GL context is invalid.
   // Keep all unrelated alerts, particularly profile/storage errors.
   window.alert = (message) => {
-    if (/webgl context lost/i.test(String(message))) { contextLost(); return; }
+    if (/webgl context lost/i.test(String(message))) { contextLost(null,"engine-alert"); return; }
     nativeAlert(message);
   };
   canvas?.addEventListener("webglcontextlost", contextLost, {capture:true, passive:false});
 })();
-
-
 </script>
-<script src="index.js?bh-runtime=21f0b77ca208b462"></script>
+<script src="index.js?bh-runtime=d148cc7110ba2ced"></script>
 		<script>
 window.jogarBH=function(){
 document.body.classList.add('em-jogo');
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-65ba73954ebbf764.pck","experimentalVK":true,"fileSizes":{"bh-65ba73954ebbf764.pck":142463392,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-c243ad50cbb7c594.pck","experimentalVK":true,"fileSizes":{"bh-c243ad50cbb7c594.pck":142464528,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
 const GODOT_THREADS_ENABLED = false;
 const canvasBH = document.getElementById("canvas");
 const iosBH = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
