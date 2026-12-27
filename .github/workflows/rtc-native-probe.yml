@@ -1,0 +1,74 @@
+name: Native WebRTC local transport probe (no game, no deployment)
+on:
+  push:
+    branches: ['qa/rtc-native-probe-20261227']
+    paths: ['.github/workflows/rtc-native-probe.yml']
+permissions:
+  contents: read
+jobs:
+  native-webrtc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Install free Chromium and run two isolated local sessions
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$(mktemp -d)"
+          npm install --no-audit --no-fund --save-exact playwright@1.62.1
+          npx --no-install playwright install chromium --with-deps
+          cat > probe.cjs <<'JS'
+          const {chromium}=require('playwright');
+          const assert=require('node:assert/strict');
+          const http=require('node:http');
+          const delay=ms=>new Promise(r=>setTimeout(r,ms));
+          async function round(browser,url,n){
+           const contexts=await Promise.all([browser.newContext(),browser.newContext()]);
+           try{
+            const [a,b]=await Promise.all(contexts.map(c=>c.newPage()));
+            await Promise.all([a,b].map(async p=>{
+             await p.goto(url);
+             await p.evaluate(()=>{
+              const pc=new RTCPeerConnection({iceServers:[]});
+              const q=[],errors=[],received=[];
+              const channels=[1,2,3].map(id=>{
+                const d=pc.createDataChannel('probe-'+id,{negotiated:true,id});
+                d.onmessage=e=>{if(e.data==='test-'+id)received.push(id)};
+                return d;
+              });
+              let count=0;
+              pc.onicecandidate=e=>{if(e.candidate){count++;q.push(e.candidate.toJSON())}};
+              window.probe={pc,channels,q,received,errors,summary:()=>({count,open:channels.filter(d=>d.readyState==='open').length,ice:pc.iceConnectionState,gather:pc.iceGatheringState,received:[...received],errors:[...errors]})};
+             });
+            }));
+            const offer=await a.evaluate(async()=>{const p=window.probe.pc;await p.setLocalDescription(await p.createOffer());return p.localDescription.toJSON()});
+            const answer=await b.evaluate(async offer=>{const p=window.probe.pc;await p.setRemoteDescription(offer);await p.setLocalDescription(await p.createAnswer());return p.localDescription.toJSON()},offer);
+            await a.evaluate(async answer=>{await window.probe.pc.setRemoteDescription(answer)},answer);
+            const summaries=()=>Promise.all([a,b].map(p=>p.evaluate(()=>window.probe.summary())));
+            const deadline=Date.now()+25000;
+            let ss;
+            while(Date.now()<deadline){
+             for(const [x,y] of [[a,b],[b,a]]){
+              const candidates=await x.evaluate(()=>window.probe.q.splice(0));
+              if(candidates.length)await y.evaluate(async cs=>{for(const c of cs){try{await window.probe.pc.addIceCandidate(c)}catch(e){window.probe.errors.push(e.name)}}},candidates);
+             }
+             ss=await summaries();
+             if(ss.every(s=>s.open===3))break;
+             if(ss.some(s=>s.errors.length||s.ice==='failed'||(s.gather==='complete'&&s.count===0)))break;
+             await delay(100);
+            }
+            assert.ok(ss.every(s=>s.count>0&&s.open===3&&s.errors.length===0&&['connected','completed'].includes(s.ice)),'NATIVE_ICE_BLOCKED '+JSON.stringify(ss));
+            await Promise.all([a,b].map(p=>p.evaluate(()=>{for(const d of window.probe.channels)d.send('test-'+d.id)})));
+            for(let i=0;i<100;i++){ss=await summaries();if(ss.every(s=>s.received.length===3))break;await delay(100)}
+            assert.ok(ss.every(s=>s.received.slice().sort().join(',')==='1,2,3'),'DATA_NOT_RECEIVED '+JSON.stringify(ss));
+            console.log('NATIVE_WEBRTC_PASS',n,JSON.stringify(ss));
+           }finally{await Promise.all(contexts.map(c=>c.close()))}
+          }
+          (async()=>{
+           const server=http.createServer((req,res)=>{res.writeHead(200,{'Content-Type':'text/html'});res.end('<!doctype html><title>Local WebRTC probe</title>')});
+           await new Promise(r=>server.listen(0,'127.0.0.1',r));
+           const browser=await chromium.launch({headless:true,args:['--disable-dev-shm-usage']});
+           try{console.log('CHROMIUM',browser.version());for(let i=1;i<=2;i++)await round(browser,'http://127.0.0.1:'+server.address().port,i)}finally{await browser.close();server.close()}
+          })().catch(e=>{console.error(e.message);process.exit(1)});
+                    JS
+          timeout 120 node probe.cjs
