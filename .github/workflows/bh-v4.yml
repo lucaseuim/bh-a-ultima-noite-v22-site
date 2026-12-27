@@ -1,0 +1,31 @@
+name: BH V4 auditoria
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    types: [closed]
+  workflow_run:
+    workflows: ['Publicar V22']
+    branches: [main]
+    types: [completed]
+  schedule:
+    - cron: '17 */3 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.event_name != 'pull_request' || github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Conferir pacote e shell
+        env:
+          DEPLOY_SHA: ${{ github.event.workflow_run.head_sha }}
+          DEPLOY_RESULT: ${{ github.event.workflow_run.conclusion }}
+        run: python3 -I .github/bh-v4/audit.py
+      - if: always()
+        run: echo "V4 • ${{ github.event_name }} • ${{ job.status }} • sem permissão para publicar" >> "$GITHUB_STEP_SUMMARY"
