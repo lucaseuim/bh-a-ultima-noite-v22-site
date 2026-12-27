@@ -70,5 +70,5 @@ jobs:
            const browser=await chromium.launch({headless:true,args:['--disable-dev-shm-usage']});
            try{console.log('CHROMIUM',browser.version());for(let i=1;i<=2;i++)await round(browser,'http://127.0.0.1:'+server.address().port,i)}finally{await browser.close();server.close()}
           })().catch(e=>{console.error(e.message);process.exit(1)});
-                    JS
+          JS
           timeout 120 node probe.cjs
