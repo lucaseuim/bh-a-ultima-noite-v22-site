@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
-	<head><meta name="bh-build" content="fee91c2f82444907">
-<meta name="bh-runtime" content="d148cc7110ba2ced">
+	<head><meta name="bh-build" content="e3d912afa6475269">
+<meta name="bh-runtime" content="6464354f7b4f0347">
 <meta http-equiv="Content-Security-Policy" content="form-action 'none'; base-uri 'none'; object-src 'none'"><meta name="referrer" content="no-referrer">
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, viewport-fit=cover, user-scalable=no, initial-scale=1.0">
@@ -13,7 +13,7 @@
           motorBH.rel='preload';
           motorBH.as='fetch';
           motorBH.crossOrigin='anonymous';
-          motorBH.href='motor.bin?bh-runtime=d148cc7110ba2ced';
+          motorBH.href='motor.bin?bh-runtime=6464354f7b4f0347';
           document.head.appendChild(motorBH);
         }
         </script>
@@ -351,7 +351,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
   };
   window.bhRegistrarPerf = sample => {
     if (lost || !sample || typeof sample!=="object")return;
-    const row={t:Date.now(),acao:lastAction,cenario:safeScene(sample.cenario),modo:sample.modo==="visita"?"visita":"partida",online:sample.online===true,canvas:String(sample.canvas||"").replace(/[^0-9.,]/g,"").slice(0,42),reduzido:sample.efeitos_reduzidos===true};
+    const row={t:Date.now(),acao:lastAction,cenario:safeScene(sample.cenario),modo:sample.modo==="visita"?"visita":"partida",online:sample.online===true,canvas:String(sample.canvas||"").replace(/[^0-9.,]/g,"").slice(0,42),reduzido:sample.efeitos_reduzidos===true,pressao_gpu:sample.pressao_gpu===true,render_principal_suspenso:sample.render_principal_suspenso===true};
     for(const k of ['memoria_cpu','video','texturas','buffers','fps','p95_ms','max_ms','draw_calls','escala3d','lod','skin','ticks_pendentes'])row[k]=clippedNumber(sample[k]);
     perfRing.push(row);
     if(perfRing.length>3)perfRing.shift();
@@ -444,6 +444,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
     // Marcar a intenção de retomar separadamente do cooldown de proteção.
     // Uma abertura normal com checkpoint nunca inicia construção sozinha.
     const resumeKey = "bh:retomar-contexto:" + owner;
+    if (visitaTeste) persist("bh:menu:" + owner, "1");
     if (!saved && !salaSalva) try { sessionStorage.removeItem(resumeKey); } catch {}
     const resume = (!saved && !salaSalva) || persist(resumeKey, String(Date.now()));
     const named = typeof window.bhPerfil === 'string' && window.bhPerfil.startsWith('p:');
@@ -471,7 +472,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
         Number.isFinite(stamp) && stamp > 0 && now >= stamp && now - stamp < 600000;
     } catch { return false; }
   };
-  let saved = false, salaSalva = false;
+  let saved = false, salaSalva = false, visitaTeste = false;
   function temConviteSalvo() {
     const key = "bh:rtc-sala:" + ownerAtual();
     for (const tipo of ["sessionStorage", "localStorage"]) {
@@ -485,8 +486,10 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
     lost = true;
     window.bhFimPreparacao();
     window.bhContextLost = true;
-    try { saved = !!window.bhLer?.(); } catch {}
-    salaSalva = temConviteSalvo();
+    const ultima = perfRing[perfRing.length-1];
+    visitaTeste = typeof window.bhModoVisita==="boolean" ? window.bhModoVisita : (!!ultima && ultima.modo==="visita" && !ultima.online);
+    try { saved = !visitaTeste && !!window.bhLer?.(); } catch {}
+    salaSalva = !visitaTeste && temConviteSalvo();
     lossDiag={build:safeBuild(),cause:source,t:Date.now(),saved:!!saved,convite:!!salaSalva,acao:lastAction,samples:perfRing};
     persistDiag(diagLossKey,lossDiag);
     try { window.bhCongelar?.(); } catch {}
@@ -503,6 +506,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
     dlg.oncancel = e => e.preventDefault();
     label.textContent = salaSalva ? "Renderização interrompida. O convite foi preservado; você pode tentar retornar à sala se ela ainda estiver disponível." :
       saved ? "Renderização interrompida. Seu último ponto salvo foi preservado. Toque para retomar." :
+      visitaTeste ? "Renderização interrompida no modo visita/teste, que não grava progresso da partida normal. Seu salvamento anterior não foi alterado." :
       "A renderização foi interrompida antes de salvar. Tente reabrir o jogo.";
     btn.textContent = salaSalva ? "Tentar voltar à sala" : saved ? (window.bhPerfil==="guest"?"Continuar partida salva":"Entrar e continuar partida") : "Reabrir jogo";
     btn.style.cssText = "padding:12px 18px;border-radius:10px;font:inherit";
@@ -534,11 +538,11 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
   canvas?.addEventListener("webglcontextlost", contextLost, {capture:true, passive:false});
 })();
 </script>
-<script src="index.js?bh-runtime=d148cc7110ba2ced"></script>
+<script src="index.js?bh-runtime=6464354f7b4f0347"></script>
 		<script>
 window.jogarBH=function(){
 document.body.classList.add('em-jogo');
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-c243ad50cbb7c594.pck","experimentalVK":true,"fileSizes":{"bh-c243ad50cbb7c594.pck":142464528,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-c95e51799e9a3674.pck","experimentalVK":true,"fileSizes":{"bh-c95e51799e9a3674.pck":142476848,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
 const GODOT_THREADS_ENABLED = false;
 const canvasBH = document.getElementById("canvas");
 const iosBH = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
