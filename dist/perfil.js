@@ -1,6 +1,7 @@
 const enc=new TextEncoder()
 const bytes=n=>crypto.getRandomValues(new Uint8Array(n))
 const AVISO_CRIPTO='Não foi possível verificar a senha neste navegador. Abra o jogo no endereço HTTPS oficial, feche outras abas e tente novamente. Não apague os dados do atalho.'
+const AVISO_EXISTE='Esse nome já existe neste dispositivo.'
 const AVISO_ILEGIVEL='Senha incorreta ou perfil danificado. Confira a senha no próprio jogo e tente no atalho/navegador original. Não apague os dados nem crie outro perfil com o mesmo nome.'
 function exigirCripto(){
  if(globalThis.isSecureContext===false||typeof crypto==='undefined'||!crypto.subtle||typeof crypto.subtle.deriveKey!=='function'||typeof crypto.subtle.decrypt!=='function')throw Error(AVISO_CRIPTO)
@@ -208,7 +209,16 @@ async function gravarSemRegressao(id,key,sal,xp,rev){
 async function abrir(nome,senha,novo,opcional=false,inicial=0){
  exigirCripto()
  const id='bh:perfil:'+nome.toLowerCase()
- return comTravaPerfil(id,()=>abrirPerfil(id,senha,novo,opcional,inicial))
+ return comTravaPerfil(id,async()=>{
+  try{return await abrirPerfil(id,senha,novo,opcional,inicial)}
+  catch(err){
+   // Safari pode reabrir o IndexedDB com atraso na retomada do atalho.
+   // Repita apenas uma leitura indisponível com a mesma senha.
+   if(novo||!err.leituraIncompleta)throw err
+   await new Promise(resolve=>setTimeout(resolve,350))
+   return abrirPerfil(id,senha,false,opcional,inicial)
+  }
+ })
 }
 async function abrirPerfil(id,senha,novo,opcional,inicial){
  // Uma gravação pode ter chegado apenas a uma das duas cópias.
@@ -220,7 +230,7 @@ async function abrirPerfil(id,senha,novo,opcional,inicial){
  }
  let sal,key,xp=inicial,rev=0,fila=Promise.resolve(),conflitoIdentidade=false
  if(novo){
-  if(fontes.some(f=>f.conta)||(await reservasPerfil(id)).length)throw Error('Esse nome já existe neste dispositivo.')
+  if(fontes.some(f=>f.conta)||(await reservasPerfil(id)).length)throw Error(AVISO_EXISTE)
   if(local||backup)throw Error('Cópia local danificada. Preserve os dados do outro aparelho.')
   sal=bytes(16)
   key=await chave(senha,sal)
@@ -287,6 +297,11 @@ async function abrirPerfil(id,senha,novo,opcional,inicial){
     }
    }
    if(escolhido)autenticados.push({grupo,chaveGrupo,escolhido,valorGrupo,revGrupo,validos,deReserva})
+  }
+  if(!autenticados.length&&(erroLocal||erroDB)){
+   const indisponivel=Error('Uma cópia do perfil está indisponível. Feche outras abas do jogo e tente novamente neste atalho. Seus dados foram mantidos.')
+   indisponivel.leituraIncompleta=true
+   throw indisponivel
   }
   if(!autenticados.length)throw Error(!chaveDerivada||erroCripto?AVISO_CRIPTO:AVISO_ILEGIVEL)
   if(autenticados.length>1)throw Error('Duas cópias distintas autenticaram este nome. Preserve os dados e entre no aparelho original.')
@@ -384,8 +399,22 @@ function iniciarPerfil(){
   if(nomes.includes(anterior.toLowerCase()))f.nome.value=anterior
   else if(nomes.length===1)f.nome.value=nomes[0]
  })
+ const ver=document.querySelector('#conferir-senha')
+ function ocultar(){
+  f.senha.type='password'
+  if(ver)ver.textContent='Mostrar senha'
+ }
+ if(ver){
+  ver.onclick=()=>{
+   if(ocupado)return
+   if(f.senha.type==='password'){f.senha.type='text';ver.textContent='Ocultar senha'}
+   else ocultar()
+  }
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)ocultar()})
+ }
  f.troca.onclick=()=>{
   if(ocupado)return
+  ocultar()
   novo=!novo
   f.troca.textContent=novo?'Já tenho perfil':'Criar perfil'
   f.acessar.textContent=novo?'Cadastrar e jogar':'Entrar'
@@ -418,14 +447,22 @@ function iniciarPerfil(){
   e.preventDefault()
   if(ocupado)return
   ocupado=true
+  ocultar()
   msg.textContent='Aguarde…'
   try{
    const nome=f.nome.value.trim()
    if(nome.length<3)throw Error('Digite pelo menos 3 caracteres no nome.')
-   iniciar(await abrir(nome,f.senha.value,novo),nome)
+   const senha=f.senha.value
+   if(novo&&senha.length<8)throw Error('Use uma senha de pelo menos 8 caracteres.')
+   iniciar(await abrir(nome,senha,novo),nome)
   }catch(err){
-   msg.textContent=err.message
    ocupado=false
+   if(novo&&err.message===AVISO_EXISTE){
+    f.troca.onclick()
+    msg.textContent='Perfil encontrado. Digite a senha original e toque em Entrar. Nenhum cadastro foi alterado.'
+   }else if(err.message===AVISO_ILEGIVEL){
+    msg.textContent='Perfil encontrado. Não foi possível abrir as cópias locais. Digite a senha original sem o preenchimento automático. Use Mostrar senha para conferir. Seus dados foram mantidos.'
+   }else msg.textContent=err.message
 
   }
  }
