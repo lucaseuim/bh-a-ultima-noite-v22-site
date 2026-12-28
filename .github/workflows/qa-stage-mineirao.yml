@@ -33,9 +33,9 @@ jobs:
           python -I .github/bh-v4/audit.py
           python -m unittest discover -s .github/bh-v4 -p 'test*.py'
           git status --short
-          git add .github/bh-v4/baseline.json .github/workflows/pages.yml dist/bh-d378f7b32b17260b.pck dist/bh-d378f7b32b17260b.pck.part1 dist/bh-d378f7b32b17260b.pck.parts.json dist/index.html dist/index.js dist/index.service.worker.js
-          test "$(git diff --cached --name-only | wc -l)" -eq 8
+          git add .github/bh-v4/baseline.json dist/bh-d378f7b32b17260b.pck dist/bh-d378f7b32b17260b.pck.part1 dist/bh-d378f7b32b17260b.pck.parts.json dist/index.html dist/index.js dist/index.service.worker.js
+          test "$(git diff --cached --name-only | wc -l)" -eq 7
           git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Candidato limpo: jatinho no estacionamento Mineirão, reparos a pé, câmera e voo"
           test "$(git rev-parse HEAD^)" = "ee42c233b316fdca6a7f7c3a0e31786b39e51b4f"
-          git push origin HEAD:refs/heads/dot/release-jatinho-mineirao-20261228
+          git push origin HEAD:refs/heads/dot/release-jatinho-mineirao-pack-20261228
           echo "Candidato: $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"

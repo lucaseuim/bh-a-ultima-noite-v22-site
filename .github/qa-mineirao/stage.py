@@ -31,10 +31,7 @@ assert n==1
 p.write_text(txt)
 p=dist/"index.service.worker.js";txt=p.read_text()
 assert txt.count(oldmarker)==2 and txt.count(old)==2
-p.write_text(txt.replace(oldmarker,marker).replace(old,new))
-p=root/".github/workflows/pages.yml";txt=p.read_text()
-assert txt.count("bh-ac7c47c3fc000f86.pck")==1
-p.write_text(txt.replace("bh-ac7c47c3fc000f86.pck",old))
+p.write_text(txt.replace(oldmarker,marker).replace(old,new).replace("bh-"+old_sha[:16]+"-shell","bh-"+sha[:16]+"-shell"))
 pin["pages"]="ee42c233b316fdca6a7f7c3a0e31786b39e51b4f";pin["pack"]=sha;pin["bytes"]=len(raw)
 for f in [old,old+".part1",old+".parts.json"]:del pin["files"][f]
 for f in ["index.html","index.js","index.service.worker.js",new,new+".part1",new+".parts.json"]:pin["files"][f]=digest((dist/f).read_bytes())
