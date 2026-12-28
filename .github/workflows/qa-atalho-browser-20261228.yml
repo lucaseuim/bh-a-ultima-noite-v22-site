@@ -21,11 +21,25 @@ jobs:
             /dist/perfil.js
             /dist/index.service.worker.js
             /dist/index.manifest.json
+            /.github/bh-v4/baseline.json
             /qa-atalho-browser/
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 7003ec7736fe0efcf53cfec175a9019279a12db6
+          path: candidate
+          persist-credentials: false
+          sparse-checkout: |
+            /dist/index.html
+            /dist/perfil.js
+            /dist/index.service.worker.js
+            /dist/index.manifest.json
+            /.github/bh-v4/baseline.json
           sparse-checkout-cone-mode: false
       - name: Browser gratuito em runner público
         env:
           BH_BASE_UPDATE_SHA: 67e17fb894ceb13826fe1e6dd344edfc0d759f70728a085dc16a96fa06a97610
+          BH_INTEGRATED_DIR: candidate
           BH_BROWSER: ${{ matrix.browser }}
         run: |
           set -euo pipefail

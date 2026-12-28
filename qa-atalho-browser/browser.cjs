@@ -5,6 +5,22 @@ const engine=process.argv[2];assert.ok(engine==='chromium'||engine==='webkit');
 const browserType=engine==='chromium'?chromium:webkit;
 const baseHtml=fs.readFileSync('dist/index.html','utf8'),baseProfile=fs.readFileSync('dist/perfil.js','utf8'),baseWorker=fs.readFileSync('dist/index.service.worker.js','utf8'),manifest=fs.readFileSync('dist/index.manifest.json','utf8');
 const candidateProfile=fs.readFileSync('qa-atalho-browser/perfil.candidate.js','utf8'),candidateUpdate=fs.readFileSync('qa-atalho-browser/update.candidate.js','utf8');
+const integratedDir=process.env.BH_INTEGRATED_DIR;
+let integrated=null;
+if(integratedDir){
+ const html=fs.readFileSync(path.join(integratedDir,'dist/index.html'),'utf8'),p=fs.readFileSync(path.join(integratedDir,'dist/perfil.js'),'utf8'),sw=fs.readFileSync(path.join(integratedDir,'dist/index.service.worker.js'),'utf8');
+ assert.equal(p,candidateProfile);
+ assert.equal(/<script id="atualizar-atalho">([\s\S]*?)<\/script>/.exec(html)[1],candidateUpdate);
+ const build=/<meta name="bh-build" content="([^"]+)"/.exec(html)[1],iface=/<meta name="bh-interface" content="([^"]+)"/.exec(html)[1],perfil=/<script src="(perfil[.]js[^"]*)"/.exec(html)[1];
+ assert.ok(sw.includes(perfil)&&sw.includes(build));
+ const js=/<script src="(index[.]js[^"]*)"/.exec(html)?.[1];assert.ok(js&&js.includes(build)&&sw.includes(js));
+ assert.equal(fs.readFileSync(path.join(integratedDir,'dist/index.manifest.json'),'utf8'),manifest);
+ const pin=JSON.parse(fs.readFileSync(path.join(integratedDir,'.github/bh-v4/baseline.json'),'utf8')),basePin=JSON.parse(fs.readFileSync('.github/bh-v4/baseline.json','utf8'));
+ assert.equal(pin.pack,basePin.pack);assert.equal(pin.bytes,basePin.bytes);
+ assert.deepEqual(Object.keys(pin.files).filter(k=>pin.files[k]!==basePin.files[k]).sort(),['index.html','index.service.worker.js','perfil.js']);
+ for(const [name,data] of Object.entries({'index.html':html,'perfil.js':p,'index.service.worker.js':sw}))assert.equal(crypto.createHash('sha256').update(data).digest('hex'),pin.files[name]);
+ integrated={build,iface,perfil,sw};console.log('PASS integração exata: três hashes shell, nove pins iguais, PCK/motor/manifest intactos');
+}
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex');
 assert.equal(sha(baseProfile),'e50515c025a0c1b849808d9ab33b0aad9223cf55d39b9f18f5842ba69bca88e2');
 assert.equal(sha(candidateProfile),'c37985e809bbc2b4f40358d55c2990385d9d2e599e8ef8ad4373a48afa970a4e');
@@ -18,13 +34,14 @@ const profileName='qa-browser-fixture',password='Synthetic-Only-QA-83',id='bh:pe
 const checkpoints=JSON.stringify({owner:'p:'+profileName,time:Date.now(),data:'synthetic checkpoint; no account data'});
 const variants={
  old:{build:baseBuild,iface:baseInterface,perfil:oldPerfil,update:baseUpdate},
- candidate:{build:'qa-shell-candidate',iface:'qa-candidate',perfil:newPerfil,update:candidateUpdate},
+ candidate:{build:integrated?.build||'qa-shell-candidate',iface:integrated?.iface||'qa-candidate',perfil:integrated?.perfil||newPerfil,update:candidateUpdate},
  future:{build:'qa-shell-future',iface:'qa-future',perfil:newPerfil,update:candidateUpdate},
  next:{build:'qa-shell-next',iface:'qa-next',perfil:newPerfil,update:candidateUpdate}
 };
 let phase='old',requests=[];
 function worker(v){
  if(v===variants.old)return baseWorker;
+ if(v===variants.candidate&&integrated)return integrated.sw;
  let w=baseWorker.replace(/const CACHE_VERSION = '[^']+';/,"const CACHE_VERSION = 'bh-qa-browser-"+v.build+"';");
  w=w.replace(oldPerfil,newPerfil);
  assert.ok(w.includes(newPerfil));return w;
@@ -73,7 +90,8 @@ async function open(){
  return page;
 }
 async function active(page,build){
- const expected=build===baseBuild?/const CACHE_VERSION = '([^']+)'/.exec(baseWorker)[1]:'bh-qa-browser-'+build;
+ const ver=Object.values(variants).find(v=>v.build===build);assert.ok(ver);
+ const expected=/const CACHE_VERSION = '([^']+)'/.exec(worker(ver))[1];
  await page.waitForFunction(async expected=>!!navigator.serviceWorker?.controller&&(await caches.keys()).filter(k=>k.startsWith('BH — A Última No-sw-cache-')).length===1&&(await caches.keys()).includes('BH — A Última No-sw-cache-'+expected),expected,{timeout:30000});
  assert.equal(await page.locator('meta[name=bh-build]').getAttribute('content'),build);
  const scope=await page.evaluate(async()=>{const r=await navigator.serviceWorker.ready;return r.scope});
