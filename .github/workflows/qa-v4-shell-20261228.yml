@@ -1,0 +1,16 @@
+name: QA V4 inventário de shell seguro (sem publicação)
+on:
+  push:
+    branches: [dot/qa-v4-shell-20261228]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: V4 fail closed
+        run: python3 -m unittest discover -s .github/bh-v4 -p test_audit.py -v
