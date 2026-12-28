@@ -1,0 +1,33 @@
+name: Preparar Teste Lucas jatinho (sem publicar)
+on:
+  push:
+    branches: [dot/qa-stage-teste-jatinho-real-20261228]
+    paths:
+      - '.github/qa-testar-jatinho-2812/**'
+permissions:
+  contents: write
+jobs:
+  preparar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+      - name: Compilar distribuição a partir de GDCs validados e auditar
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/dot/qa-stage-teste-jatinho-real-20261228"
+          test "$(git rev-parse HEAD^)" = "30fbf4fa576b0f4f98725b83e638dfe193de7568"
+          python3 -I .github/qa-testar-jatinho-2812/stage_pages.py
+          GITHUB_EVENT_NAME=push python3 -I .github/bh-v4/audit.py
+          python3 .github/bh-v4/test_audit.py
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          git rm -r .github/qa-testar-jatinho-2812 .github/workflows/qa-stage-teste-jatinho-2812.yml
+          git add dist/index.html dist/index.js dist/index.service.worker.js dist/bh-c8e22a6068539c3d.pck dist/bh-c8e22a6068539c3d.pck.part1 dist/bh-c8e22a6068539c3d.pck.parts.json .github/bh-v4/baseline.json .github/bh-v4/test_audit.py .github/workflows/pages.yml
+          git diff --cached --stat
+          git commit -m "BH: candidato Testar jatinho c8e22a6068539c3d (QA; sem publicar)"
+          git push origin HEAD:refs/heads/dot/qa-stage-teste-jatinho-real-20261228
+          git rev-parse HEAD
