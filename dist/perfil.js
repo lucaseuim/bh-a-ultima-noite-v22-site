@@ -190,18 +190,21 @@ async function gravar(id,key,sal,xp,rev,permitirLocal=true,permitirDB=true){
  if(permitirDB)try{await copiaPerfil(id,registro);ok=true}catch{}
  if(!ok)throw Error('Armazenamento indisponível neste navegador.')
 }
-async function gravarSemRegressao(id,key,sal,xp,rev){
+async function gravarSemRegressao(id,key,sal,xp,rev,estrito=false){
  // O jogo só credita XP; uma aba antiga não pode reduzir pontos já ganhos.
  // Não acumule deltas de duas partidas: este protocolo envia XP absoluto.
  const {fontes,erroLocal,erroDB}=await fontesPerfil(id)
+ if(estrito&&(erroLocal||erroDB||fontes.some(f=>f.raw&&!f.conta)))throw Error(AVISO_SESSAO_INDISPONIVEL)
  conferirSal(fontes,sal)
  const vistos=new Set()
+ let autenticou=false
  for(const f of fontes){
   if(!f.conta||vistos.has(f.raw))continue
   vistos.add(f.raw)
   rev=Math.max(rev,revisaoPerfil(f.conta))
-  try{xp=Math.max(xp,await pontosRegistro(f.conta,key))}catch{}
+  try{xp=Math.max(xp,await pontosRegistro(f.conta,key));autenticou=true}catch{if(estrito)throw Error(AVISO_SESSAO_INDISPONIVEL)}
  }
+ if(estrito&&!autenticou)throw Error(AVISO_SESSAO_INDISPONIVEL)
  rev=Math.max(Date.now(),rev+1)
  await gravar(id,key,sal,xp,rev,!erroLocal,!erroDB)
  return {xp,rev}
@@ -353,11 +356,24 @@ async function abrirPerfil(id,senha,novo,opcional,inicial){
   }
   rev=Math.max(rev,...autenticado.grupo.candidatos.map(f=>revisaoPerfil(f.conta)))
  }
- return {xp,conflitoIdentidade,salvar:v=>{
+ return contaPerfil(id,key,sal,xp,rev,fila,conflitoIdentidade,true)
+}
+// A chave de perfil já é AES-GCM não extraível. Só uma autenticação por
+// senha pode obter uma nova autorização de sessão, nunca uma retomada.
+const materialSessaoPerfil=new WeakMap()
+const SESSAO_GRANT='bh:sessao-autorizada:v1'
+const SESSAO_PRAZO=30*24*60*60*1000
+const AVISO_SESSAO_INDISPONIVEL='Não foi possível validar a sessão local. Entre com a senha original. Seus dados foram mantidos.'
+function contaPerfil(id,key,sal,xp,rev,fila=Promise.resolve(),conflitoIdentidade=false,porSenha=false,nonce=null){
+ const material={id,key,sal,porSenha,nonce,aguardar:()=>fila}
+ const conta={xp,conflitoIdentidade,salvar:v=>{
   if(conflitoIdentidade)return Promise.reject(Error(AVISO_CONFLITO_PERFIL))
   if(!Number.isFinite(v))return Promise.reject(Error('Pontos inválidos.'))
   const tarefa=fila.then(()=>comTravaPerfil(id,async()=>{
-   const salvo=await gravarSemRegressao(id,key,sal,Math.max(xp,v),rev)
+   // Revogação em outra aba não autoriza guardar novo progresso com uma
+   // sessão lembrada que deixou de ser válida. Não altera cópias antigas.
+   if(material.nonce)await conferirSessaoEmUso(material.nonce,id)
+   const salvo=await gravarSemRegressao(id,key,sal,Math.max(xp,v),rev,!!material.nonce)
    xp=salvo.xp
    rev=salvo.rev
    return xp
@@ -365,6 +381,122 @@ async function abrirPerfil(id,senha,novo,opcional,inicial){
   fila=tarefa.catch(()=>{})
   return tarefa
  }}
+ materialSessaoPerfil.set(conta,material)
+ return conta
+}
+// Banco SEPARADO: não atualizar bh-perfis-v1 nem impedir o rollback.
+// Guarda apenas uma autorização opt-in local; nunca senha, hash de senha,
+// chave exportável, dados de checkpoint ou cópia do ciphertext.
+function dbSessaoPerfil(){
+ return new Promise((resolve,reject)=>{
+  let req,expirou=false
+  const falhar=()=>{expirou=true;clearTimeout(timer);reject(Error(AVISO_SESSAO_INDISPONIVEL))}
+  const timer=setTimeout(falhar,3500)
+  try{req=indexedDB.open('bh-sessao-local-v1',1)}catch{falhar();return}
+  req.onblocked=falhar;req.onerror=falhar
+  req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('sessao'))req.result.createObjectStore('sessao')}
+  req.onsuccess=()=>{clearTimeout(timer);if(expirou){req.result.close();return}req.result.onversionchange=()=>req.result.close();resolve(req.result)}
+ })
+}
+async function ioSessaoPerfil(acao,valor=null,esperado=null){
+ const db=await dbSessaoPerfil()
+ try{return await new Promise((resolve,reject)=>{
+  const tx=db.transaction('sessao',acao==='ler'?'readonly':'readwrite'),store=tx.objectStore('sessao')
+  let resultado=null
+  const timer=setTimeout(()=>{try{tx.abort()}catch{};reject(Error(AVISO_SESSAO_INDISPONIVEL))},3500)
+  tx.oncomplete=()=>{clearTimeout(timer);resolve(resultado)}
+  tx.onerror=tx.onabort=()=>{clearTimeout(timer);reject(Error(AVISO_SESSAO_INDISPONIVEL))}
+  if(acao==='guardar'){store.put(valor,'ativa');resultado=true;return}
+  const req=store.get('ativa')
+  req.onsuccess=()=>{
+   resultado=req.result??null
+   if(acao==='apagar'){
+    if(!esperado||!resultado||resultado.nonce===esperado){store.delete('ativa');resultado=true}
+    else resultado=false
+   }
+  }
+ })}finally{db.close()}
+}
+function chaveSessaoValida(key){
+ return !!key&&key.type==='secret'&&key.extractable===false&&key.algorithm?.name==='AES-GCM'&&key.algorithm.length===256&&key.usages?.includes('decrypt')&&key.usages.includes('encrypt')
+}
+function sessaoRegistroValido(s){
+ return s&&s.v===1&&typeof s.nome==='string'&&s.nome.length>=3&&s.nome.length<=32&&s.id==='bh:perfil:'+s.nome.trim().toLowerCase()&&/^[a-f0-9]{32}$/.test(s.nonce)&&Array.isArray(s.sal)&&s.sal.length===16&&s.sal.every(n=>Number.isInteger(n)&&n>=0&&n<=255)&&Number.isSafeInteger(s.issued)&&Number.isSafeInteger(s.expira)&&s.expira-s.issued===SESSAO_PRAZO&&chaveSessaoValida(s.key)
+}
+async function lerSessaoPerfil(){
+ // Uma chave no IDB sozinha não é autorização. O marcador separado só
+ // existe após consentimento explícito e pode revogar mesmo sem IDB.
+ const grant=localStorage.getItem(SESSAO_GRANT)
+ if(!grant)return null
+ const s=await ioSessaoPerfil('ler')
+ if(!sessaoRegistroValido(s)||s.nonce!==grant||localStorage.getItem(SESSAO_GRANT)!==grant)return null
+ const agora=Date.now()
+ if(s.issued>agora+300000||s.expira<=agora){revogarSessaoPerfil(s.nonce).catch(()=>{});return null}
+ return s
+}
+async function revogarSessaoPerfil(esperado=null){
+ return comTravaPerfil('sessao-local-global',async()=>{
+  let grantRemovido=false,chaveRemovida=false
+  try{
+   const atual=localStorage.getItem(SESSAO_GRANT)
+   if(!esperado||atual===esperado)localStorage.removeItem(SESSAO_GRANT)
+   grantRemovido=esperado?localStorage.getItem(SESSAO_GRANT)!==esperado:localStorage.getItem(SESSAO_GRANT)===null
+  }catch{}
+  try{chaveRemovida=await ioSessaoPerfil('apagar',null,esperado)}catch{}
+  // Só confirme revogação efetiva se ao menos um dos dois mecanismos
+  // obrigatórios deixou de autorizar a retomada.
+  return {revogada:grantRemovido||chaveRemovida,limpa:grantRemovido&&chaveRemovida}
+ })
+}
+async function guardarSessaoPerfil(conta,nome){
+ const m=materialSessaoPerfil.get(conta)
+ if(!m||!m.porSenha||conta.conflitoIdentidade||m.id!=='bh:perfil:'+nome.trim().toLowerCase()||!chaveSessaoValida(m.key))throw Error(AVISO_SESSAO_INDISPONIVEL)
+ return comTravaPerfil('sessao-local-global',async()=>{
+  const nonce=Array.from(bytes(16),n=>n.toString(16).padStart(2,'0')).join(''),issued=Date.now()
+  const s={v:1,id:m.id,nome,sal:Array.from(m.sal),key:m.key,nonce,issued,expira:issued+SESSAO_PRAZO}
+  try{
+   await ioSessaoPerfil('guardar',s)
+   localStorage.setItem(SESSAO_GRANT,nonce)
+   const lido=await ioSessaoPerfil('ler')
+   if(localStorage.getItem(SESSAO_GRANT)!==nonce||!sessaoRegistroValido(lido)||lido.nonce!==nonce)throw Error(AVISO_SESSAO_INDISPONIVEL)
+   m.nonce=nonce
+  }catch{
+   try{if(localStorage.getItem(SESSAO_GRANT)===nonce)localStorage.removeItem(SESSAO_GRANT)}catch{}
+   try{await ioSessaoPerfil('apagar',null,nonce)}catch{}
+   throw Error('Não foi possível manter conectado neste navegador.')
+  }
+ })
+}
+async function conferirSessaoEmUso(nonce,id){
+ const s=await ioSessaoPerfil('ler')
+ if(localStorage.getItem(SESSAO_GRANT)!==nonce||!sessaoRegistroValido(s)||s.nonce!==nonce||s.id!==id)throw Error('Sessão local encerrada em outra aba. Entre novamente com a senha original.')
+}
+async function continuarSessaoPerfil(nonce){
+ return comTravaPerfil('sessao-local-global',()=>continuarSessaoPerfilSemTrava(nonce))
+}
+async function continuarSessaoPerfilSemTrava(nonce){
+ const inicial=await lerSessaoPerfil()
+ if(!inicial||inicial.nonce!==nonce)throw Error(AVISO_SESSAO_INDISPONIVEL)
+ return comTravaPerfil(inicial.id,async()=>{
+  const s=await lerSessaoPerfil()
+  if(!s||s.nonce!==nonce)throw Error(AVISO_SESSAO_INDISPONIVEL)
+  const {fontes,erroLocal,erroDB}=await fontesPerfil(s.id)
+  // Jamais restaure por nome, nem use sessão lembrada para reparar cópias
+  // conflitantes/corrompidas. O login com senha mantém a recuperação antiga.
+  if(erroLocal||erroDB||fontes.some(f=>f.raw&&!f.conta))throw Error(AVISO_SESSAO_INDISPONIVEL)
+  conferirSal(fontes,s.sal)
+  let xp=-Infinity,rev=0,autenticou=false
+  const vistos=new Set()
+  for(const f of fontes){
+   if(!f.conta||vistos.has(f.raw))continue
+   vistos.add(f.raw)
+   try{xp=Math.max(xp,await pontosRegistro(f.conta,s.key));rev=Math.max(rev,revisaoPerfil(f.conta));autenticou=true}catch{throw Error(AVISO_SESSAO_INDISPONIVEL)}
+  }
+  if(!autenticou)throw Error(AVISO_SESSAO_INDISPONIVEL)
+  const depois=await lerSessaoPerfil()
+  if(!depois||depois.nonce!==nonce)throw Error(AVISO_SESSAO_INDISPONIVEL)
+  return contaPerfil(s.id,s.key,s.sal,xp,rev,Promise.resolve(),false,false,nonce)
+ })
 }
 async function nomesLocais(){
  const prefixo='bh:perfil:', nomes=new Set()
@@ -412,6 +544,37 @@ function iniciarPerfil(){
   else if(nomes.length===1)f.nome.value=nomes[0]
  })
  const ver=document.querySelector('#conferir-senha')
+ const painel=document.querySelector('#sessao-local'),lembrar=document.querySelector('#sessao-lembrar'),legenda=document.querySelector('#sessao-lembrar-label'),continuar=document.querySelector('#sessao-continuar'),sair=document.querySelector('#sessao-sair'),contato=document.querySelector('#sessao-local-nome')
+ let sessaoVisivel=null,interagiuSessao=false
+ for(const campo of [f.nome,f.senha])for(const evento of ['pointerdown','keydown'])campo.addEventListener?.(evento,()=>{interagiuSessao=true})
+ function modoSessao(s){
+  sessaoVisivel=s
+  if(s)f.senha.value=''
+  for(const campo of [f.nome,f.senha,ver,f.acessar,f.troca,legenda])if(campo)campo.hidden=!!s
+  if(painel)painel.hidden=!s
+  if(contato)contato.textContent=s?'Conectado neste navegador como '+s.nome+'.':'Sessão local indisponível.'
+  if(continuar){continuar.hidden=!s;continuar.textContent=s?'Continuar como '+s.nome:'Continuar'}
+ }
+ if(painel&&lembrar&&continuar&&sair){
+  lerSessaoPerfil().then(s=>{if(s&&!ocupado&&!interagiuSessao&&!novo)modoSessao(s)}).catch(()=>{})
+  continuar.onclick=async()=>{
+   if(ocupado||!sessaoVisivel)return
+   ocupado=true;msg.textContent='Validando a sessão local…'
+   const s=sessaoVisivel
+   try{const conta=await continuarSessaoPerfil(s.nonce);iniciar(conta,s.nome)}catch(err){
+    ocupado=false;modoSessao(null);f.nome.value=s.nome;f.senha.value='';msg.textContent=err?.message||AVISO_SESSAO_INDISPONIVEL
+   }
+  }
+  sair.onclick=async()=>{
+   if(ocupado)return
+   ocupado=true
+   let r
+   try{r=await revogarSessaoPerfil()}catch{}
+   ocupado=false
+   if(r?.revogada){modoSessao(null);f.nome.value='';f.senha.value='';lembrar.checked=false;msg.textContent=r.limpa?'Sessão encerrada neste navegador. Seu perfil e progresso foram mantidos.':'Sessão bloqueada. Feche outras abas para concluir a limpeza local. Seu perfil foi mantido.'}
+   else{continuar.hidden=true;msg.textContent='Não foi possível encerrar a sessão local. Feche outras abas e tente sair novamente.'}
+  }
+ }
  function ocultar(){
   f.senha.type='password'
   if(ver)ver.textContent='Mostrar senha'
@@ -443,6 +606,18 @@ function iniciarPerfil(){
    try{if(localStorage.getItem('bh:modelo:p:lucas')===null)localStorage.setItem('bh:modelo:p:lucas','625')}catch{}
   }
   if(nome)try{localStorage.setItem('bh:ultimo-perfil',nome);navigator.storage?.persist?.().catch(()=>{})}catch{}
+  // Revogar também no menu do jogo, sem sobrepor os controles em partida.
+  if(nome&&painel){
+   const botao=document.createElement('button');botao.type='button';botao.id='sessao-sair-jogo';botao.hidden=true;botao.textContent='Sair do perfil';botao.style.cssText='position:fixed;left:16px;bottom:16px;z-index:10002;border:0;border-radius:10px;padding:10px 14px;font:600 14px system-ui;color:#15120f;background:#ffbf80'
+   document.body.append(botao)
+   const menuAnterior=window.bhMenuAtualizacoes
+   window.bhMenuAtualizacoes=noMenu=>{if(typeof menuAnterior==='function')menuAnterior(noMenu);else window.bhNoMenu=noMenu;botao.hidden=!noMenu}
+   botao.onclick=async()=>{
+    if(!window.bhNoMenu||!window.confirm('Encerrar a sessão deste perfil neste navegador? Seu perfil e progresso serão mantidos.'))return
+    botao.disabled=true
+    try{await materialSessaoPerfil.get(conta)?.aguardar();const r=await revogarSessaoPerfil();if(!r.revogada){alert('Não foi possível encerrar a sessão local. Tente novamente.');botao.disabled=false;return}location.reload()}catch{botao.disabled=false;alert('Não foi possível encerrar a sessão local. Tente novamente.')}
+   }
+  }
   window.bhXP=conta.xp
   window.bhSalvar=xp=>{
    window.bhXP=Math.max(window.bhXP||0,xp)
@@ -466,7 +641,15 @@ function iniciarPerfil(){
    if(nome.length<3)throw Error('Digite pelo menos 3 caracteres no nome.')
    const senha=f.senha.value
    if(novo&&senha.length<8)throw Error('Use uma senha de pelo menos 8 caracteres.')
-   iniciar(await abrir(nome,senha,novo),nome)
+   const conta=await abrir(nome,senha,novo)
+   if(conta.conflitoIdentidade)throw Error(AVISO_CONFLITO_PERFIL+' A partida não foi iniciada para não misturar salvamentos.')
+   if(lembrar){
+    try{
+     if(lembrar.checked)await guardarSessaoPerfil(conta,nome)
+     else {const r=await revogarSessaoPerfil();if(!r.revogada)alert('Não foi possível encerrar uma sessão lembrada. Não use este navegador em aparelho compartilhado.')}
+    }catch{alert('Não foi possível manter conectado neste navegador. Você pode jogar normalmente; na próxima entrada será necessário usar a senha original.')}
+   }
+   iniciar(conta,nome)
   }catch(err){
    ocupado=false
    if(novo&&err.message===AVISO_EXISTE){

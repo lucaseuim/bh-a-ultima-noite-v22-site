@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
-	<head><meta name="bh-build" content="330b2a0d1cbfe18a">
+	<head><meta name="bh-build" content="675f567bdeb0cf79">
 <meta name="bh-runtime" content="51f09f2e3ceec575">
 <meta http-equiv="Content-Security-Policy" content="form-action 'none'; base-uri 'none'; object-src 'none'"><meta name="referrer" content="no-referrer">
 		<meta charset="utf-8">
@@ -153,10 +153,18 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
 <form id="perfil" method="post">
 <header><small>CONTINUE SUA NOITE</small><strong>Entre na cidade</strong></header>
 <small>Perfis locais ficam no navegador em que foram criados.</small>
+<section id="sessao-local" hidden aria-live="polite">
+  <small id="sessao-local-nome"></small>
+  <button type="button" id="sessao-continuar" style="background:#f4bd79;color:#1b1110;border:0;margin:8px 0">Continuar</button>
+  <button type="button" id="sessao-sair">Sair deste perfil / trocar conta</button>
+</section>
 <datalist id="perfis-salvos"></datalist>
 <input list="perfis-salvos" name="nome" placeholder="Nome de jogador" aria-label="Nome de jogador" autocomplete="username" required minlength="3" maxlength="32">
 <input id="senha" type="password" placeholder="Senha" aria-label="Senha" autocomplete="current-password" required minlength="8" maxlength="128">
 <button type="button" id="conferir-senha" aria-controls="senha" style="justify-self:end;background:transparent;padding:3px 0;color:#ffd28f;border:0;font-size:14px">Mostrar senha</button>
+<label id="sessao-lembrar-label" style="font-size:13px;line-height:1.4;color:#cdd9e6">
+  <input type="checkbox" id="sessao-lembrar" style="width:auto;margin-right:5px;vertical-align:middle"> Manter conectado neste navegador por até 30 dias. Não use em aparelho compartilhado.
+</label>
 <span id="msg"  role="status"></span>
 <button name="acessar">Entrar</button>
 <div><button name="troca" type="button">Criar perfil</button><button name="visita" type="button">Jogar como convidado</button></div>
@@ -557,7 +565,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
   canvas?.addEventListener("webglcontextlost", contextLost, {capture:true, passive:false});
 })();
 </script>
-<script src="index.js?bh-runtime=51f09f2e3ceec575&bh-build=330b2a0d1cbfe18a"></script>
+<script src="index.js?bh-runtime=51f09f2e3ceec575&bh-build=675f567bdeb0cf79"></script>
 		<script>
 window.jogarBH=function(){
 if(window.bhEngineStarting)return;
@@ -801,5 +809,5 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
   }
  }
 })();</script>
-<script src="perfil.js?v=login8&bh-profile=c37985e809bbc2b4"></script></body>
+<script src="perfil.js?v=login9&bh-profile=b39167bc2abdbdd8"></script></body>
 </html>
