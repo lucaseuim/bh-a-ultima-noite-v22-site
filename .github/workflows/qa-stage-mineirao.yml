@@ -1,0 +1,41 @@
+name: Preparar candidato Mineirão
+on:
+  push:
+    branches: [dot/qa-stage-mineirao-20261228]
+permissions:
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: true
+      - name: Preparar candidato limpo e auditar; não publicar
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/stage-bh-mineirao
+          cp .github/qa-mineirao/compiled.zip /tmp/stage-bh-mineirao/
+          cp .github/qa-mineirao/stage.py /tmp/stage-bh-mineirao/
+          cd /tmp/stage-bh-mineirao
+          unzip -q compiled.zip
+          cat "$GITHUB_WORKSPACE/dist/bh-73feb3c104c5b287.pck" "$GITHUB_WORKSPACE/dist/bh-73feb3c104c5b287.pck.part1" > official.pck
+          python repack.py
+          echo "d378f7b32b17260bcced41049689f3673dc3388db0c68ab02f06c6ca413f3156  candidate.pck" | sha256sum -c -
+          cd "$GITHUB_WORKSPACE"
+          git fetch origin main --depth=1
+          test "$(git rev-parse FETCH_HEAD)" = "ee42c233b316fdca6a7f7c3a0e31786b39e51b4f"
+          git checkout --detach "ee42c233b316fdca6a7f7c3a0e31786b39e51b4f"
+          python /tmp/stage-bh-mineirao/stage.py /tmp/stage-bh-mineirao/candidate.pck
+          python -I .github/bh-v4/audit.py
+          python -m unittest discover -s .github/bh-v4 -p 'test*.py'
+          git status --short
+          git add .github/bh-v4/baseline.json .github/workflows/pages.yml dist/bh-d378f7b32b17260b.pck dist/bh-d378f7b32b17260b.pck.part1 dist/bh-d378f7b32b17260b.pck.parts.json dist/index.html dist/index.js dist/index.service.worker.js
+          test "$(git diff --cached --name-only | wc -l)" -eq 8
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Candidato limpo: jatinho no estacionamento Mineirão, reparos a pé, câmera e voo"
+          test "$(git rev-parse HEAD^)" = "ee42c233b316fdca6a7f7c3a0e31786b39e51b4f"
+          git push origin HEAD:refs/heads/dot/release-jatinho-mineirao-20261228
+          echo "Candidato: $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
