@@ -56,14 +56,14 @@ async function go(page,x=variants[phase]){await page.goto(url);await active(page
 async function fill(page,name,password,remember=false,signup=false){
  await page.locator('input[name=nome]').waitFor({state:'visible'});
  if(signup)await page.locator('button[name=troca]').click();
- await page.locator('input[name=nome]').fill(name);await page.locator('input[name=senha]').fill(password);
+ await page.locator('input[name=nome]').fill(name);await page.locator('input#senha').fill(password);
  if(await page.locator('#sessao-lembrar').count())await page.locator('#sessao-lembrar').setChecked(remember);
  await page.locator('button[name=acessar]').click()
 }
 async function launched(page,n,xp){await page.waitForFunction(()=>window.__starts===1,{},{timeout:20000});assert.equal(await page.evaluate(()=>window.bhPerfil),'p:'+n);assert.equal(await page.evaluate(()=>window.bhXP),xp)}
-async function panel(page,name){await page.locator('#sessao-local').waitFor({state:'visible',timeout:20000});assert.ok((await page.locator('#sessao-continuar').textContent()).includes(name));assert.equal(await page.locator('input[name=senha]').isVisible(),false);assert.equal(await page.evaluate(()=>window.__starts),0)}
+async function panel(page,name){await page.locator('#sessao-local').waitFor({state:'visible',timeout:20000});assert.ok((await page.locator('#sessao-continuar').textContent()).includes(name));assert.equal(await page.locator('input#senha').isVisible(),false);assert.equal(await page.evaluate(()=>window.__starts),0)}
 async function resume(page,n,xp){await panel(page,n);await page.locator('#sessao-continuar').click();await launched(page,n,xp)}
-async function signout(page){await page.locator('#sessao-sair').click();await page.locator('input[name=senha]').waitFor({state:'visible',timeout:10000});assert.deepEqual(await token(page),{allowed:null,record:null})}
+async function signout(page){await page.locator('#sessao-sair').click();await page.locator('input#senha').waitFor({state:'visible',timeout:10000});assert.deepEqual(await token(page),{allowed:null,record:null})}
 async function run(){
  await new Promise(r=>server.listen(0,'127.0.0.1',r));url='http://127.0.0.1:'+server.address().port+'/bh/index.html';
  let page=await open();await active(page,old);
@@ -105,7 +105,7 @@ async function run(){
  assert.equal(await page.locator('#sessao-sair-jogo').isVisible(),false);await page.evaluate(()=>window.bhMenuAtualizacoes(true));await page.locator('#sessao-sair-jogo').waitFor({state:'visible'});
  await page.evaluate(()=>window.bhMenuAtualizacoes(false));assert.equal(await page.locator('#sessao-sair-jogo').isVisible(),false);
  await page.evaluate(()=>window.bhMenuAtualizacoes(true));await page.locator('#sessao-sair-jogo').click();
- await page.locator('input[name=senha]').waitFor({state:'visible',timeout:20000});assert.deepEqual(await token(page),{allowed:null,record:null});assert.deepEqual(await records(page,a),saved);
+ await page.locator('input#senha').waitFor({state:'visible',timeout:20000});assert.deepEqual(await token(page),{allowed:null,record:null});assert.deepEqual(await records(page,a),saved);
  console.log('PASS logout no menu após jogo, botão ausente durante partida; login sem opt-in não persiste autorização');
  // Segundo perfil do mesmo navegador, sessão vinculada ao ID exato.
  await fill(page,b,passB,true,true);await launched(page,b,0);
@@ -114,25 +114,25 @@ async function run(){
  await fill(page,a,pass,true);await launched(page,a,100);assert.equal((await token(page)).record.id,id(a));
  console.log('PASS múltiplos perfis: troca explícita, sessão vinculada ao perfil autenticado');
  // Expiração legítima, sem apagar perfil.
- await mutateToken(page,'expire');await go(page,next);await page.waitForFunction(()=>document.querySelector('input[name=senha]')&&!document.querySelector('input[name=senha]').hidden);
+ await mutateToken(page,'expire');await go(page,next);await page.waitForFunction(()=>document.querySelector('input#senha')&&!document.querySelector('input#senha').hidden);
  await new Promise(r=>setTimeout(r,400));assert.equal(await page.locator('#sessao-local').isVisible(),false);assert.deepEqual(await records(page,a),saved);
  await fill(page,a,pass,true);await launched(page,a,100);
  console.log('PASS sessão expirada pede senha original e não altera perfil/progresso');
  // Revogar em conflito de sal/cópia de outro perfil: não autentica, não
  // escolhe nem mistura checkpoint por nome.
- await setBackup(page,a,bSaved.backup);await go(page,next);await panel(page,a);await page.locator('#sessao-continuar').click();await page.locator('input[name=senha]').waitFor({state:'visible'});
+ await setBackup(page,a,bSaved.backup);await go(page,next);await panel(page,a);await page.locator('#sessao-continuar').click();await page.locator('input#senha').waitFor({state:'visible'});
  assert.equal(await page.evaluate(()=>window.__starts),0);let conflict=await records(page,a);assert.equal(conflict.local,saved.local);assert.equal(conflict.backup,bSaved.backup);assert.equal(conflict.cp,saved.cp);
  await setBackup(page,a,saved.backup);
  console.log('PASS identidade conflitante não entra nem altera qualquer cópia');
  // Ciphertext corrompido no mesmo sal também exige senha/manual repair.
  const bad=JSON.parse(saved.backup);bad.dados[0]^=1;const corrupt=JSON.stringify(bad);await setBackup(page,a,corrupt);
- await go(page,next);await panel(page,a);await page.locator('#sessao-continuar').click();await page.locator('input[name=senha]').waitFor({state:'visible'});
+ await go(page,next);await panel(page,a);await page.locator('#sessao-continuar').click();await page.locator('input#senha').waitFor({state:'visible'});
  assert.equal(await page.evaluate(()=>window.__starts),0);const broken=await records(page,a);assert.equal(broken.local,saved.local);assert.equal(broken.backup,corrupt);assert.equal(broken.cp,saved.cp);await setBackup(page,a,saved.backup);
  console.log('PASS ciphertext corrompido no mesmo sal não usa sessão para abrir ou sobrescrever');
  // Indisponibilidade real do armazenamento de sessão injetada,
  // mas login por senha permanece disponível.
  let isolated=await context.newPage();dialogs(isolated);await isolated.addInitScript(()=>{const real=indexedDB.open.bind(indexedDB);indexedDB.open=(name,...args)=>{if(name==='bh-sessao-local-v1')throw new DOMException('fixture blocked IDB','InvalidStateError');return real(name,...args)}});
- await go(isolated,next);await isolated.locator('input[name=senha]').waitFor({state:'visible'});await fill(isolated,a,pass,true);await launched(isolated,a,100);assert.deepEqual(await records(isolated,a),saved);await isolated.close();
+ await go(isolated,next);await isolated.locator('input#senha').waitFor({state:'visible'});await fill(isolated,a,pass,true);await launched(isolated,a,100);assert.deepEqual(await records(isolated,a),saved);await isolated.close();
  console.log('PASS IDB de sessão indisponível: senha manual funciona, perfil não se perde');
  // Rollback login8 continua compatível: banco de perfil não foi migrado.
  await context.close();context=null;phase='old';page=await open();await active(page,old);await fill(page,a,pass,false);await launched(page,a,100);assert.deepEqual(await records(page,a),saved);
