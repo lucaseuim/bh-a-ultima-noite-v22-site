@@ -11,7 +11,23 @@ def audit(folder,pin,online=False,fetch=urllib.request.urlopen):
     parts=[name,name+".part1"]
     manifest=name+".parts.json"
     files=["index.html","index.js","index.service.worker.js","index.manifest.json","perfil.js","radio.js","motor.bin","index.audio.worklet.js","index.audio.position.worklet.js",manifest]+parts
+    extras=["identidade-aba.js","radio-jatinho.js"]
+    html_file=folder/"index.html"
+    check(html_file.is_file() and not html_file.is_symlink(),"file")
+    html=html_file.read_text()
+    worker_file=folder/"index.service.worker.js"
+    check(worker_file.is_file() and not worker_file.is_symlink(),"file")
+    worker=worker_file.read_text()
+    new_shell=any(x in html or x in worker or x in pin["files"] or (folder/x).exists() for x in extras)
+    if new_shell: files+=extras
     check(set(files)==set(pin["files"]),"inventory")
+    if new_shell:
+        for x in extras:
+            digest=pin["files"][x]
+            check(re.fullmatch("[0-9a-f]{64}",digest),"pin")
+            script=x+"?v="+digest[:16]
+            check(html.count('<script src="'+script+'"></script>')==1 and worker.count('"'+script+'"')==1,"shell_ref")
+            check(re.findall(r'<script[^>]+src=["\']('+re.escape(x)+r'[^"\']*)["\']',html)==[script],"shell_ref")
     size=0
     for f in files:
         p=folder/f

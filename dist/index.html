@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
-	<head><script src="identidade-aba.js"></script><meta name="bh-build" content="1da08e0d03ce78e4">
+	<head><script src="identidade-aba.js?v=449196041aa1bc57"></script><meta name="bh-build" content="65b320407eeac83f">
 <meta name="bh-runtime" content="51f09f2e3ceec575">
 <meta http-equiv="Content-Security-Policy" content="form-action 'none'; base-uri 'none'; object-src 'none'"><meta name="referrer" content="no-referrer">
 		<meta charset="utf-8">
@@ -565,13 +565,13 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
   canvas?.addEventListener("webglcontextlost", contextLost, {capture:true, passive:false});
 })();
 </script>
-<script src="index.js?bh-runtime=51f09f2e3ceec575&bh-build=1da08e0d03ce78e4"></script>
+<script src="index.js?bh-runtime=51f09f2e3ceec575&bh-build=65b320407eeac83f"></script>
 		<script>
 window.jogarBH=function(){
 if(window.bhEngineStarting)return;
 window.bhEngineStarting=true;
 document.body.classList.add('em-jogo');
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-1d496349b2e64d7f.pck","experimentalVK":true,"fileSizes":{"bh-1d496349b2e64d7f.pck":143888840,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-ac7c47c3fc000f86.pck","experimentalVK":true,"fileSizes":{"bh-ac7c47c3fc000f86.pck":143928556,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
 const GODOT_THREADS_ENABLED = false;
 const canvasBH = document.getElementById("canvas");
 const iosBH = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
@@ -681,6 +681,7 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
   finally{try{gl?.getExtension('WEBGL_lose_context')?.loseContext()}catch{}}
  }
  async function start(){
+  await window.bhIdentidadePronta;
   message('Verificando os gráficos 3D…');
   if(typeof Engine!=='function' || !Engine.isFetchAvailable() || !Engine.isSecureContext() ||
      typeof DecompressionStream==='undefined' || typeof WebAssembly==='undefined'){
@@ -725,7 +726,7 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
  }
  launch();
 }());
-		}</script><script src="radio.js"></script><script src="radio-jatinho.js?v=yt1"></script>
+		}</script><script src="radio.js"></script><script src="radio-jatinho.js?v=5f55c367a5cd92ec"></script>
 	<script>(() => {
  const form=document.querySelector('#perfil'), key='bh:retomar:3';
  if(typeof window.bhPerfil!=='string')window.bhPerfil='guest';
@@ -809,5 +810,5 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
   }
  }
 })();</script>
-<script src="perfil.js?v=login10&bh-profile=67fc179b5b19a5e0"></script></body>
+<script src="perfil.js?v=login11&bh-profile=67fc179b5b19a5e0"></script></body>
 </html>

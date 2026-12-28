@@ -6,7 +6,7 @@ class V4(unittest.TestCase):
   self.pin=json.loads(pathlib.Path(audit.__file__).with_name('baseline.json').read_text())
   self.root=pathlib.Path('dist')
  def test_package(self):
-  self.assertEqual(audit.audit(self.root,self.pin),143888840)
+  self.assertEqual(audit.audit(self.root,self.pin),self.pin['bytes'])
  def test_wrong_hash(self):
   self.pin['files']['perfil.js']='0'*64
   with self.assertRaisesRegex(ValueError,'sha256'):audit.audit(self.root,self.pin)
@@ -21,6 +21,16 @@ class V4(unittest.TestCase):
   self.assertEqual(audit.audit(self.root,self.pin),self.pin['bytes'])
  def test_inventory(self):
   self.pin['files'].pop('motor.bin')
+  with self.assertRaisesRegex(ValueError,'inventory'):audit.audit(self.root,self.pin)
+ def test_new_inventory(self):
+  if 'identidade-aba.js' in self.pin['files']:
+   for item in ('identidade-aba.js','radio-jatinho.js'):
+    saved=self.pin['files'].pop(item)
+    with self.assertRaisesRegex(ValueError,'inventory'):audit.audit(self.root,self.pin)
+    self.pin['files'][item]='0'*64
+    with self.assertRaisesRegex(ValueError,'shell_ref'):audit.audit(self.root,self.pin)
+    self.pin['files'][item]=saved
+  self.pin['files']['unauthorized.js']='0'*64
   with self.assertRaisesRegex(ValueError,'inventory'):audit.audit(self.root,self.pin)
  def test_events(self):
   with patch.object(audit,'audit',return_value=1) as fn, patch('builtins.print'):
