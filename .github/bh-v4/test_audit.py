@@ -6,7 +6,7 @@ class V4(unittest.TestCase):
   self.pin=json.loads(pathlib.Path(audit.__file__).with_name('baseline.json').read_text())
   self.root=pathlib.Path('dist')
  def test_package(self):
-  self.assertEqual(audit.audit(self.root,self.pin),142830304)
+  self.assertEqual(audit.audit(self.root,self.pin),142830848)
  def test_wrong_hash(self):
   self.pin['files']['perfil.js']='0'*64
   with self.assertRaisesRegex(ValueError,'sha256'):audit.audit(self.root,self.pin)
