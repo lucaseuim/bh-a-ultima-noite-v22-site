@@ -1,0 +1,63 @@
+name: Comparar pista antes/depois (compilado somente)
+on:
+  push:
+    branches: [dot/qa-vis-jato-iphone-fix-20261228]
+    paths: ['.github/qa-jato-iphone/**']
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/bh-v4/
+            /.github/qa-jato-iphone/
+            /.github/workflows/pages.yml
+            /.github/workflows/qa-vis-jato-iphone.yml
+            /dist/index*
+            /dist/perfil.js
+            /dist/radio.js
+            /dist/radio-jatinho.js
+            /dist/identidade-aba.js
+            /dist/motor.bin
+            /dist/bh-ac7c47c3fc000f86.pck*
+            /dist/bh-73feb3c104c5b287.pck*
+      - name: Comparação real via Godot software (sem logs privados)
+        run: |
+          set -euo pipefail
+          python3 -I .github/qa-jato-iphone/stage.py '50e5a6592ceb3bf17c577592f6fa104543c937c0' '73feb3c104c5b28703bfdba1cdea24c2e42349b99eb993cc7b6414de6b2beea2' '143933148'
+          cat dist/bh-ac7c47c3fc000f86.pck dist/bh-ac7c47c3fc000f86.pck.part1 > antes.pck
+          cat dist/bh-73feb3c104c5b287.pck dist/bh-73feb3c104c5b287.pck.part1 > depois.pck
+          mkdir qa
+          python .github/qa-jato-iphone/visual.py
+          v=4.7.2-stable
+          exe=Godot_v${v}_linux.x86_64
+          url=https://github.com/godotengine/godot/releases/download/$v
+          curl -fsSL "$url/SHA512-SUMS.txt" -o sums
+          curl -fsSL --retry 2 "$url/$exe.zip" -o "$exe.zip"
+          grep -F "$exe.zip" sums | sha512sum -c -
+          unzip -q "$exe.zip";chmod +x "$exe"
+          export LIBGL_ALWAYS_SOFTWARE=1
+          for nome in antes depois; do
+            export BH_VISUAL_PREFIX="${nome}_"
+            if ! timeout 260 xvfb-run -a ./"$exe" --rendering-method gl_compatibility --resolution 896x414 --main-pack "qa-$nome.pck" --script res://qa_visual.gd >/tmp/visual-$nome.log 2>&1; then
+              grep '^QA_VISUAL_FAIL' /tmp/visual-$nome.log || true
+              echo "Render failure $nome"; exit 1
+            fi
+            grep '^QA_VISUAL' /tmp/visual-$nome.log
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: jato-iphone-antes-depois
+          retention-days: 1
+          path: |
+            antes_*.png
+            depois_*.png
