@@ -40,7 +40,7 @@ jobs:
           config = json.loads(re.search(r"const GODOT_CONFIG = (.*?);", (src/"index.html").read_text())[1])
           active = config["mainPack"]
           assert re.fullmatch(r"bh-[0-9a-f]{16}\.pck", active)
-          packages = {active, "bh-1d496349b2e64d7f.pck"}
+          packages = {active, "bh-ac7c47c3fc000f86.pck"}
           keep = set()
           for name in packages:
               manifest = name + ".parts.json"
