@@ -26,7 +26,7 @@ jobs:
           sparse-checkout-cone-mode: false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: f6f3e9862fd2062db02ddac2c1e0c0ed08224e4f
+          ref: 8536c9ffebcb2fff3544c51dd8cf4ac7aefaca08
           path: candidate
           persist-credentials: false
           sparse-checkout: |
