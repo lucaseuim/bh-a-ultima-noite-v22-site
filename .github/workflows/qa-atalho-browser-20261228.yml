@@ -1,0 +1,34 @@
+name: QA atalho e perfil em browser real (sem publicação)
+on:
+  push:
+    branches: [dot/qa-atalho-browser-20261228]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /dist/index.html
+            /dist/perfil.js
+            /dist/index.service.worker.js
+            /dist/index.manifest.json
+            /qa-atalho-browser/
+          sparse-checkout-cone-mode: false
+      - name: Browser gratuito em runner público
+        env:
+          BH_BASE_UPDATE_SHA: 67e17fb894ceb13826fe1e6dd344edfc0d759f70728a085dc16a96fa06a97610
+          BH_BROWSER: ${{ matrix.browser }}
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/bh-browser-qa" --no-audit --no-fund playwright@1.62.1
+          node "$RUNNER_TEMP/bh-browser-qa/node_modules/playwright/cli.js" install --with-deps "$BH_BROWSER"
+          NODE_PATH="$RUNNER_TEMP/bh-browser-qa/node_modules" node qa-atalho-browser/browser.cjs "$BH_BROWSER"
