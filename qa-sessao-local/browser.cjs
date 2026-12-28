@@ -157,7 +157,7 @@ async function run(){
  let duplicate=await spawn(guest);assert.equal(await ready(duplicate),false);assert.equal(await readRtc(duplicate),null);await writeRtc(duplicate,'duplicate-fixture');assert.equal(await readRtc(guest),'guest-fixture');assert.equal(await readRtc(page),'owner-fixture');
  await guest.reload();assert.equal(await ready(guest),false);assert.equal(await readRtc(guest),'guest-fixture');await duplicate.close();
  assert.equal(await guest.evaluate(k=>localStorage.getItem(k),sentinel),'unchanged');await page.close();page=guest;await page.reload();assert.equal(await ready(page),false);assert.equal(await readRtc(page),'guest-fixture');
- await page.close();page=await context.newPage();await go(page,next);assert.equal(await ready(page),true);assert.equal(await readRtc(page),'owner-fixture');
+ const spare=await context.newPage();await page.close();page=spare;await go(page,next);assert.equal(await ready(page),true);assert.equal(await readRtc(page),'owner-fixture');
  console.log('PASS RTC owner, nova aba, duplicada de convidado, reload, fechamento/reabertura e armazenamento não RTC preservado');
  const fallback=async()=>{const p=await context.newPage();await p.addInitScript(()=>Object.defineProperty(navigator,'locks',{value:undefined,configurable:true}));await go(p,next);assert.equal(await ready(p),false);assert.equal(await readRtc(p),null);return p};
  const f1=await fallback(),f2=await fallback();await writeRtc(f1,'fallback-1');await writeRtc(f2,'fallback-2');assert.equal(await readRtc(f1),'fallback-1');assert.equal(await readRtc(f2),'fallback-2');assert.equal(await readRtc(page),'owner-fixture');
