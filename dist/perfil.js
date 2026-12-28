@@ -212,9 +212,11 @@ async function abrir(nome,senha,novo,opcional=false,inicial=0){
  return comTravaPerfil(id,async()=>{
   try{return await abrirPerfil(id,senha,novo,opcional,inicial)}
   catch(err){
-   // Safari pode reabrir o IndexedDB com atraso na retomada do atalho.
-   // Repita apenas uma leitura indisponível com a mesma senha.
-   if(novo||!err.leituraIncompleta)throw err
+   // Safari pode retomar o atalho com a primeira leitura ou a primeira
+   // operação WebCrypto indisponível. Repita uma única vez, usando a senha
+   // exatamente como recebida e relendo as réplicas. Nunca tente outra senha.
+   // Não repita criação, conflitos, restaurações parciais ou gravações.
+   if(novo||(!err.leituraIncompleta&&err.message!==AVISO_ILEGIVEL&&err.message!==AVISO_CRIPTO))throw err
    await new Promise(resolve=>setTimeout(resolve,350))
    return abrirPerfil(id,senha,false,opcional,inicial)
   }
@@ -225,13 +227,17 @@ async function abrirPerfil(id,senha,novo,opcional,inicial){
  // Leia ambas antes de escolher; nunca copie dados de outro ID.
  const {local,backup,erroDB,erroLocal,fontes}=await fontesPerfil(id)
  if(!local&&erroDB){
-  if(erroDB?.message?.includes('ocupado')||erroDB?.message?.includes('Tempo esgotado'))throw erroDB
-  if(!novo)throw Error('Não foi possível consultar os perfis neste navegador. Tente novamente.')
+  const falha=Error('Uma cópia do perfil está indisponível. Feche outras abas do jogo e tente novamente neste atalho. Seus dados foram mantidos.')
+  falha.leituraIncompleta=true
+  throw falha
  }
  let sal,key,xp=inicial,rev=0,fila=Promise.resolve(),conflitoIdentidade=false
  if(novo){
   if(fontes.some(f=>f.conta)||(await reservasPerfil(id)).length)throw Error(AVISO_EXISTE)
   if(local||backup)throw Error('Cópia local danificada. Preserve os dados do outro aparelho.')
+  // Nunca cadastre novamente um nome se uma das áreas não pôde ser lida.
+  // O perfil anterior pode estar justamente nessa área.
+  if(erroLocal||erroDB)throw Error('Não foi possível confirmar se este nome já existe. Feche outras abas e tente novamente. Nenhum cadastro foi alterado.')
   sal=bytes(16)
   key=await chave(senha,sal)
   rev=Date.now()
@@ -248,6 +254,11 @@ async function abrirPerfil(id,senha,novo,opcional,inicial){
     candidatos.push(...reservas)
     apenasReservas=true
    }else{
+    if(erroLocal||erroDB){
+     const falha=Error('Uma cópia do perfil está indisponível. Feche outras abas do jogo e tente novamente neste atalho. Seus dados foram mantidos.')
+     falha.leituraIncompleta=true
+     throw falha
+    }
     if(local||backup)throw Error('Cópia local danificada. Preserve os dados do outro aparelho.')
     if(opcional)return null
     throw Error('Perfil local ausente. Confira o nome e abra o jogo no navegador onde criou o perfil. Não apague os dados do aparelho antigo.')
@@ -387,6 +398,7 @@ function iniciarPerfil(){
  try{anterior=localStorage.getItem('bh:ultimo-perfil')||''}catch{}
  let editou=false
  f.nome.addEventListener('input',()=>{editou=true;msg.textContent=""})
+ f.senha.addEventListener?.('input',()=>{if(!ocupado)msg.textContent=''})
  nomesLocais().then(nomes=>{
   const lista=document.querySelector('#perfis-salvos')
   if(!lista)return
@@ -461,7 +473,7 @@ function iniciarPerfil(){
     f.troca.onclick()
     msg.textContent='Perfil encontrado. Digite a senha original e toque em Entrar. Nenhum cadastro foi alterado.'
    }else if(err.message===AVISO_ILEGIVEL){
-    msg.textContent='Perfil encontrado. Não foi possível abrir as cópias locais. Digite a senha original sem o preenchimento automático. Use Mostrar senha para conferir. Seus dados foram mantidos.'
+    msg.textContent='Perfil encontrado. A segunda verificação também não abriu as cópias locais. Confira e digite a senha original manualmente, sem preenchimento automático. Não crie outro perfil nem apague dados. Use Mostrar senha para conferir.'
    }else msg.textContent=err.message
 
   }

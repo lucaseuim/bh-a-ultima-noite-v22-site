@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
-	<head><meta name="bh-build" content="aeeb7ff233895dcf">
+	<head><meta name="bh-build" content="049d2ca182202bc8">
 <meta name="bh-runtime" content="51f09f2e3ceec575">
 <meta http-equiv="Content-Security-Policy" content="form-action 'none'; base-uri 'none'; object-src 'none'"><meta name="referrer" content="no-referrer">
 		<meta charset="utf-8">
@@ -209,8 +209,16 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
   const botao = document.getElementById('nova-versao');
   const emJogo = () => document.body.classList.contains('em-jogo');
   let ultimaConsulta = 0;
+  // Mesma origem, mesmo escopo do atalho e mesma área de perfil. O parâmetro
+  // transitório evita repetir uma navegação antiga em workers cache-first;
+  // a normalização de URL acima o remove na entrada da próxima página.
+  function recarregarAtualizacao() {
+    const destino = new URL('index.html', escopo);
+    destino.searchParams.set('rev', String(Date.now()));
+    try { location.replace(destino.href); } catch (_) { location.reload(); }
+  }
   botao.addEventListener('click', () => {
-    if (!emJogo() || (pendente && window.bhNoMenu)) location.reload();
+    if (!emJogo() || (pendente && window.bhNoMenu)) recarregarAtualizacao();
   });
   window.bhMenuAtualizacoes = noMenu => {
     window.bhNoMenu = noMenu;
@@ -245,7 +253,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
     const form = document.querySelector('#perfil');
     if (digitando || !form || form.senha.value || form.contains(document.activeElement)) return;
     pendente = false;
-    location.reload();
+    recarregarAtualizacao();
   }
   async function verificar(forcar=false) {
     if (verificando || document.hidden || navigator.onLine === false || (emJogo() && !window.bhNoMenu)) return;
@@ -275,9 +283,15 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
       if (atual && (pacote !== atual || mudou || mudouPerfil || mudouBuild)) {
         const chave = 'bh:atualizacao:' + pacote + versao + perfil + build;
         autoAtualizacao = true;
+        // O limite evita recargas AUTOMÁTICAS em ciclo. Não esconda uma
+        // atualização confirmada por ter havido uma tentativa recente.
+        // A atualização manual permanece disponível no mesmo atalho.
         try {
-          if (Date.now() - Number(sessionStorage.getItem(chave) || 0) < 60000) return;
-          sessionStorage.setItem(chave, String(Date.now()));
+          if (Date.now() - Number(sessionStorage.getItem(chave) || 0) < 60000) {
+            autoAtualizacao = false;
+          } else {
+            sessionStorage.setItem(chave, String(Date.now()));
+          }
         } catch (_) {
           // Em Safari restrito, ainda ofereça atualização no menu, mas sem
           // recarregar sozinho antes do login (não há como limitar o loop).
@@ -543,7 +557,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
   canvas?.addEventListener("webglcontextlost", contextLost, {capture:true, passive:false});
 })();
 </script>
-<script src="index.js?bh-runtime=51f09f2e3ceec575&bh-build=aeeb7ff233895dcf"></script>
+<script src="index.js?bh-runtime=51f09f2e3ceec575&bh-build=049d2ca182202bc8"></script>
 		<script>
 window.jogarBH=function(){
 if(window.bhEngineStarting)return;
@@ -782,5 +796,5 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
   }
  }
 })();</script>
-<script src="perfil.js?v=login7&bh-profile=f10c7d600f18dfdd"></script></body>
+<script src="perfil.js?v=login8&bh-profile=c37985e809bbc2b4"></script></body>
 </html>
