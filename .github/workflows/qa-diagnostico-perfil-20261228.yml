@@ -1,0 +1,49 @@
+name: QA diagnóstico local somente leitura (sem publicação)
+on:
+  push:
+    branches: [dot/qa-diagnostico-perfil-browser-20261228]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /dist/index.html
+            /dist/perfil.js
+            /dist/index.service.worker.js
+            /dist/index.manifest.json
+            /.github/bh-v4/baseline.json
+            /qa-diagnostico-perfil/
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: f6f3e9862fd2062db02ddac2c1e0c0ed08224e4f
+          path: candidate
+          persist-credentials: false
+          sparse-checkout: |
+            /dist/index.html
+            /dist/perfil.js
+            /dist/index.service.worker.js
+            /dist/index.manifest.json
+            /.github/bh-v4/baseline.json
+            /testes/perfil_copias.cjs
+          sparse-checkout-cone-mode: false
+      - name: Regressões de perfil anteriores
+        run: node candidate/testes/perfil_copias.cjs
+      - name: Browser real gratuito (fixture local)
+        env:
+          BH_BROWSER: ${{ matrix.browser }}
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/bh-browser-qa" --no-audit --no-fund playwright@1.62.1
+          node "$RUNNER_TEMP/bh-browser-qa/node_modules/playwright/cli.js" install --with-deps "$BH_BROWSER"
+          NODE_PATH="$RUNNER_TEMP/bh-browser-qa/node_modules" node qa-diagnostico-perfil/browser.cjs "$BH_BROWSER"
