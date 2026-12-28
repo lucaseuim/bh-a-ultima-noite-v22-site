@@ -53,3 +53,5 @@ jobs:
           git commit -m "BH: candidato de inicio multiplayer 54e38b25; aguarda validacao WebRTC"
           test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$BASE"
           git push origin HEAD:"$BRANCH" --force-with-lease="$BRANCH:$GITHUB_SHA"
+
+# A seleção de rollback foi atualizada nesta branch pela conexão GitHub, não pelo token de Actions.
