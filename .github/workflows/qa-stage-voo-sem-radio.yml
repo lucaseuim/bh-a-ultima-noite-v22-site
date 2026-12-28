@@ -1,0 +1,30 @@
+name: Preparar voo 360 sem rádio (sem publicar)
+on:
+  push:
+    branches: [dot/qa-stage-voo-sem-radio-20261228]
+    paths: ['.github/qa-voo-stage/**']
+permissions:
+  contents: write
+jobs:
+  preparar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+      - name: Montar pacote compilado e auditar
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/dot/qa-stage-voo-sem-radio-20261228"
+          test "$(git rev-parse HEAD^)" = "46cb4ababe81f78a53d312e752a18484724e3c07"
+          python3 -I .github/qa-voo-stage/stage.py '46cb4ababe81f78a53d312e752a18484724e3c07' 'ac7c47c3fc000f86ea3ef349bafc4a8a7f0a693d5c988b2e735a8019eb04ab94' '143928556'
+          GITHUB_EVENT_NAME=push python3 -I .github/bh-v4/audit.py
+          python3 .github/bh-v4/test_audit.py
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          git add dist/index.html dist/index.js dist/index.service.worker.js dist/bh-ac7c47c3fc000f86.pck dist/bh-ac7c47c3fc000f86.pck.part1 dist/bh-ac7c47c3fc000f86.pck.parts.json .github/bh-v4/baseline.json
+          git diff --cached --stat
+          git commit -m "BH: voo e câmera 360 ac7c47c3fc000f86 (QA)"
+          git push origin HEAD:refs/heads/dot/qa-stage-voo-sem-radio-20261228
+          git rev-parse HEAD
