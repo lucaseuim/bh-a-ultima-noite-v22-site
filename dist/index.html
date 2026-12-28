@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
-	<head><meta name="bh-build" content="1da08e0d03ce78e4">
+	<head><script src="identidade-aba.js"></script><meta name="bh-build" content="1da08e0d03ce78e4">
 <meta name="bh-runtime" content="51f09f2e3ceec575">
 <meta http-equiv="Content-Security-Policy" content="form-action 'none'; base-uri 'none'; object-src 'none'"><meta name="referrer" content="no-referrer">
 		<meta charset="utf-8">
@@ -159,8 +159,8 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
   <button type="button" id="sessao-sair">Sair deste perfil / trocar conta</button>
 </section>
 <datalist id="perfis-salvos"></datalist>
-<input list="perfis-salvos" name="nome" placeholder="Nome de jogador" aria-label="Nome de jogador" autocomplete="username" required minlength="3" maxlength="32">
-<input id="senha" type="password" placeholder="Senha" aria-label="Senha" autocomplete="current-password" required minlength="8" maxlength="128">
+<input list="perfis-salvos" name="nome" placeholder="Nome de jogador" aria-label="Nome de jogador" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required minlength="3" maxlength="32">
+<input id="senha" type="password" placeholder="Senha" aria-label="Senha" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required minlength="8" maxlength="128">
 <button type="button" id="conferir-senha" aria-controls="senha" style="justify-self:end;background:transparent;padding:3px 0;color:#ffd28f;border:0;font-size:14px">Mostrar senha</button>
 <label id="sessao-lembrar-label" style="font-size:13px;line-height:1.4;color:#cdd9e6">
   <input type="checkbox" id="sessao-lembrar" style="width:auto;margin-right:5px;vertical-align:middle"> Manter conectado neste navegador por até 30 dias. Não use em aparelho compartilhado.
@@ -725,7 +725,7 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
  }
  launch();
 }());
-		}</script><script src="radio.js"></script>
+		}</script><script src="radio.js"></script><script src="radio-jatinho.js"></script>
 	<script>(() => {
  const form=document.querySelector('#perfil'), key='bh:retomar:3';
  if(typeof window.bhPerfil!=='string')window.bhPerfil='guest';
@@ -809,5 +809,5 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
   }
  }
 })();</script>
-<script src="perfil.js?v=login9&bh-profile=67fc179b5b19a5e0"></script></body>
+<script src="perfil.js?v=login10&bh-profile=67fc179b5b19a5e0"></script></body>
 </html>

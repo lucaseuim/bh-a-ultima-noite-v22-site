@@ -211,17 +211,27 @@ async function gravarSemRegressao(id,key,sal,xp,rev,estrito=false){
 }
 async function abrir(nome,senha,novo,opcional=false,inicial=0){
  exigirCripto()
- const id='bh:perfil:'+nome.toLowerCase()
+ const id='bh:perfil:'+nome.trim().toLowerCase()
+ // iOS/autofill pode entregar a mesma senha com espaços nas pontas ou em
+ // outra forma Unicode (NFC/NFD) da usada no cadastro. Canonicalize no
+ // cadastro e, no login, tente só essas formas equivalentes da senha
+ // digitada — nunca outra senha. Perfil/dados não são alterados.
+ const canonica=senha.trim().normalize('NFC')
+ if(novo)return comTravaPerfil(id,()=>abrirPerfil(id,canonica,true,opcional,inicial))
+ const formas=[...new Set([senha,canonica,senha.normalize('NFC'),senha.trim()])]
  return comTravaPerfil(id,async()=>{
-  try{return await abrirPerfil(id,senha,novo,opcional,inicial)}
-  catch(err){
-   // Safari pode retomar o atalho com a primeira leitura ou a primeira
-   // operação WebCrypto indisponível. Repita uma única vez, usando a senha
-   // exatamente como recebida e relendo as réplicas. Nunca tente outra senha.
-   // Não repita criação, conflitos, restaurações parciais ou gravações.
-   if(novo||(!err.leituraIncompleta&&err.message!==AVISO_ILEGIVEL&&err.message!==AVISO_CRIPTO))throw err
-   await new Promise(resolve=>setTimeout(resolve,350))
-   return abrirPerfil(id,senha,false,opcional,inicial)
+  let ultimoErro
+  for(const forma of formas){
+   try{return await abrirPerfil(id,forma,false,opcional,inicial)}
+   catch(err){ultimoErro=err;if(err.message!==AVISO_ILEGIVEL)break}
+  }
+  const err=ultimoErro
+  if(!err.leituraIncompleta&&err.message!==AVISO_ILEGIVEL&&err.message!==AVISO_CRIPTO)throw err
+  await new Promise(resolve=>setTimeout(resolve,350))
+  try{return await abrirPerfil(id,senha,false,opcional,inicial)}
+  catch(err2){
+   if(err2.message!==AVISO_ILEGIVEL||canonica===senha)throw err2
+   return abrirPerfil(id,canonica,false,opcional,inicial)
   }
  })
 }
