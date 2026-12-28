@@ -4,7 +4,7 @@
 // Incrementing CACHE_VERSION will kick off the install event and force
 // previously cached resources to be updated from the network.
 /** @type {string} */
-const CACHE_VERSION = 'bh-176464f26998369d-qa-integrada-shell30b3c31c93c0c01c';
+const CACHE_VERSION = 'bh-176464f26998369d-qa-integrada-shellc43120a9817b2f6e';
 /** @type {string} */
 const CACHE_PREFIX = 'BH — A Última No-sw-cache-';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
@@ -14,7 +14,7 @@ const OFFLINE_URL = 'index.offline.html';
 const ENSURE_CROSSORIGIN_ISOLATION_HEADERS = true;
 // Files that will be cached on load.
 /** @type {string[]} */
-const CACHED_FILES = ["index.manifest.json","index.png","index.144x144.png","index.180x180.png","index.512x512.png","index.apple-touch-icon.png","radio.js","perfil.js?v=login7&bh-profile=f10c7d600f18dfdd","rua.png","menu-praca-sete.png","index.html","index.js?bh-runtime=51f09f2e3ceec575&bh-build=30b3c31c93c0c01c","index.offline.html","index.icon.png","apple-touch-icon.png","index.audio.worklet.js?bh-runtime=51f09f2e3ceec575","index.audio.position.worklet.js?bh-runtime=51f09f2e3ceec575"];
+const CACHED_FILES = ["index.manifest.json","index.png","index.144x144.png","index.180x180.png","index.512x512.png","index.apple-touch-icon.png","radio.js","perfil.js?v=login7&bh-profile=f10c7d600f18dfdd","rua.png","menu-praca-sete.png","index.html","index.js?bh-runtime=51f09f2e3ceec575&bh-build=c43120a9817b2f6e","index.offline.html","index.icon.png","apple-touch-icon.png","index.audio.worklet.js?bh-runtime=51f09f2e3ceec575","index.audio.position.worklet.js?bh-runtime=51f09f2e3ceec575"];
 // Files that we might not want the user to preload, and will only be cached on first load.
 /** @type {string[]} */
 const CACHEABLE_FILES = ["motor.bin?bh-runtime=51f09f2e3ceec575","bh-176464f26998369d.pck","bh-176464f26998369d.pck.part1"];
