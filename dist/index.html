@@ -561,7 +561,7 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
   canvasBH.style.setProperty("width", "100vw", "important");
   canvasBH.style.setProperty("height", "100vh", "important");
   // Limitar pixels da interface separadamente da resolução adaptativa do cenário.
-  const testeGrafico = new URLSearchParams(location.search).get("teste-grafico") || "nitido";
+  const testeGrafico = new URLSearchParams(location.search).get("teste-grafico") || "auto";
   let ultimaMedidaBH = null;
   const ajustarCanvas = () => {
     if (document.hidden || window.bhContextLost) return;
@@ -577,7 +577,12 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
     const ladoMaior = Math.max(width, height);
     const escalaBase = Math.min(1, (iosBH ? 960 : 1152) / ladoMaior);
     let escala = escalaBase;
-    if (testeGrafico === "nitido") {
+    if (testeGrafico === "auto") {
+      // O limite também vale quando a área em pixels CSS já supera o orçamento.
+      const orcamento = iosBH ? 450000 : 480000;
+      escala = Math.min(window.devicePixelRatio || 1, 1.35,
+        1152 / ladoMaior, Math.sqrt(orcamento / (width * height)));
+    } else if (testeGrafico === "nitido") {
       escala = Math.max(escalaBase, Math.min(
         window.devicePixelRatio || 1,
         1.35,
@@ -587,7 +592,7 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
     } else if (testeGrafico === "leve") {
       escala *= 0.84;
     }
-    const arredondar = escala === escalaBase ? Math.round : Math.floor;
+    const arredondar = testeGrafico !== "auto" && escala === escalaBase ? Math.round : Math.floor;
     const w = Math.max(1, arredondar(width * escala));
     const h = Math.max(1, arredondar(height * escala));
     // A primeira imagem 3D mantém o orçamento anterior de pixels nos celulares.
