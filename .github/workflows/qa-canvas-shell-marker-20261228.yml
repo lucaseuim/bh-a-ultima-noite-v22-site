@@ -1,0 +1,58 @@
+name: QA marcador canvas no atalho existente (sem publicação)
+on:
+  push:
+    branches: [dot/qa-canvas-shell-marker-20261228]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /dist/index.html
+            /dist/perfil.js
+            /dist/index.service.worker.js
+            /dist/index.manifest.json
+            /.github/bh-v4/baseline.json
+            /qa-canvas-marker/
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 7003ec7736fe0efcf53cfec175a9019279a12db6
+          path: old
+          persist-credentials: false
+          sparse-checkout: |
+            /dist/index.html
+            /dist/perfil.js
+            /dist/index.service.worker.js
+            /dist/index.manifest.json
+            /.github/bh-v4/baseline.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: f6ef24373ed5035245f862a36b9066129c3e4bae
+          path: repair
+          persist-credentials: false
+          sparse-checkout: |
+            /dist/index.html
+            /dist/perfil.js
+            /dist/index.service.worker.js
+            /dist/index.manifest.json
+            /.github/bh-v4/baseline.json
+          sparse-checkout-cone-mode: false
+      - name: Browser real gratuito (fixture local)
+        env:
+          BH_BROWSER: ${{ matrix.browser }}
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/bh-browser-qa" --no-audit --no-fund playwright@1.62.1
+          node "$RUNNER_TEMP/bh-browser-qa/node_modules/playwright/cli.js" install --with-deps "$BH_BROWSER"
+          NODE_PATH="$RUNNER_TEMP/bh-browser-qa/node_modules" node qa-canvas-marker/browser.cjs "$BH_BROWSER"
