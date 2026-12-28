@@ -1,0 +1,52 @@
+name: QA visual Blender King e jatinho
+on:
+  push:
+    branches: [dot/qa-visual-blender-mineirao-20261228]
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/qa-redesign/
+            dist/bh-d378f7b32b17260b.pck
+            dist/bh-d378f7b32b17260b.pck.part1
+          sparse-checkout-cone-mode: false
+      - name: Renderizar antes e depois no Godot exato
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/bhqa
+          cd /tmp/bhqa
+          cat "$GITHUB_WORKSPACE"/.github/qa-redesign/compiled.part* > compiled.zip
+          echo "c180d64edcf991519244dc85f01120d0df53b1f6b8fbf34dde15f00af69e0866  compiled.zip" | sha256sum -c -
+          unzip -q compiled.zip
+          cat "$GITHUB_WORKSPACE/dist/bh-d378f7b32b17260b.pck" "$GITHUB_WORKSPACE/dist/bh-d378f7b32b17260b.pck.part1" > official.pck
+          python repack_model.py
+          python visual_pack.py
+          curl -fL --retry 2 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o godot.zip
+          unzip -q godot.zip
+          chmod +x Godot_v4.7.2-stable_linux.x86_64
+          mkdir -p "$GITHUB_WORKSPACE/visual_redesign"
+          export LIBGL_ALWAYS_SOFTWARE=1
+          export BH_VISUAL_BASE=1
+          export BH_VISUAL_PREFIX="$GITHUB_WORKSPACE/visual_redesign/antes_"
+          xvfb-run -a -s "-screen 0 1024x640x24" ./Godot_v4.7.2-stable_linux.x86_64 --rendering-method gl_compatibility --main-pack antes.pck --script res://qa_visual.gd > antes.log 2>&1
+          grep QA_VISUAL_OK antes.log
+          unset BH_VISUAL_BASE
+          export BH_VISUAL_PREFIX="$GITHUB_WORKSPACE/visual_redesign/depois_"
+          if ! xvfb-run -a -s "-screen 0 1024x640x24" ./Godot_v4.7.2-stable_linux.x86_64 --rendering-method gl_compatibility --main-pack depois.pck --script res://qa_visual.gd > depois.log 2>&1; then grep -E 'QA_|SCRIPT ERROR' depois.log; exit 1; fi
+          grep QA_VISUAL_OK depois.log
+          test "$(find "$GITHUB_WORKSPACE/visual_redesign" -name '*.png' | wc -l)" -eq 18
+          grep QA_ /tmp/bhqa/antes.log /tmp/bhqa/depois.log > "$GITHUB_WORKSPACE/visual_redesign/metricas.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: visual-redesign
+          path: visual_redesign
+          retention-days: 1
