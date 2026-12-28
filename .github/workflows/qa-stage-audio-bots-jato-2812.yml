@@ -1,0 +1,36 @@
+name: Preparar áudio e bots após jatinho (sem publicar)
+on:
+  push:
+    branches: [dot/qa-stage-audio-bots-jato-20261228]
+    paths:
+      - '.github/qa-bots-audio-jatinho-2812/**'
+permissions:
+  contents: write
+jobs:
+  preparar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+      - name: Montar distribuição com GDCs validados e auditar
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/dot/qa-stage-audio-bots-jato-20261228"
+          test "$(git rev-parse HEAD^)" = "0a25daa218dcb612a1f26ff1e18673e4b61fd68c"
+          python3 -I .github/qa-bots-audio-jatinho-2812/stage_pages.py
+          GITHUB_EVENT_NAME=push python3 -I .github/bh-v4/audit.py
+          python3 .github/bh-v4/test_audit.py
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          # Workflow de deploy é preparado e depois restaurado: só o conector
+          # poderá construir o commit limpo com sua mudança mínima de rollback.
+          git restore -- .github/workflows/pages.yml
+          git add dist/index.html dist/index.js dist/index.service.worker.js dist/bh-1d496349b2e64d7f.pck dist/bh-1d496349b2e64d7f.pck.part1 dist/bh-1d496349b2e64d7f.pck.parts.json .github/bh-v4/baseline.json .github/bh-v4/test_audit.py
+          test "$(git diff --cached --name-only | wc -l)" = 8
+          git diff --cached --stat
+          git commit -m "BH: estágio de GDC áudio e bots 1d496349 (QA; sem publicar)"
+          git push origin HEAD:refs/heads/dot/qa-stage-audio-bots-jato-20261228
+          git rev-parse HEAD
