@@ -1,0 +1,57 @@
+name: Preparar pacote fluidez 1228 (sem publicar)
+on:
+  push:
+    branches: [fix/prepare-fluidez-v2-20261228]
+    paths: ['.github/qa-fluidez/**', '.github/workflows/qa-prepare-fluidez-v2-1228.yml']
+permissions:
+  contents: write
+concurrency:
+  group: prepare-fluidez-v2-1228
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/
+            /dist/index.html
+            /dist/index.js
+            /dist/index.service.worker.js
+            /dist/index.manifest.json
+            /dist/index.audio.worklet.js
+            /dist/index.audio.position.worklet.js
+            /dist/motor.bin
+            /dist/perfil.js
+            /dist/radio.js
+            /dist/bh-176464f26998369d.pck
+            /dist/bh-176464f26998369d.pck.part1
+            /dist/bh-176464f26998369d.pck.parts.json
+          persist-credentials: true
+      - name: Preparar distribuição validada, sem tocar main
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE=1db7261fbebaafed8e3b4a0c17b0708ba79f2bb9
+          BRANCH=refs/heads/fix/prepare-fluidez-v2-20261228
+          test "$GITHUB_REF" = "$BRANCH"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$BASE"
+          test "$(git ls-remote origin "$BRANCH" | cut -f1)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$BASE" HEAD
+          python3 .github/qa-fluidez/promote.py
+          python3 -m unittest discover -s .github/bh-v4 -p test_audit.py
+          node --check dist/index.js
+          node --check dist/index.service.worker.js
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add --sparse dist/index.html dist/index.js dist/index.service.worker.js dist/bh-a7766fd1d24ad62e.pck dist/bh-a7766fd1d24ad62e.pck.part1 dist/bh-a7766fd1d24ad62e.pck.parts.json .github/bh-v4/baseline.json .github/bh-v4/test_audit.py
+          git rm .github/qa-fluidez/payload.pck .github/qa-fluidez/promote.py .github/qa-fluidez/repack_compiled.py
+          git commit -m "BH: preparar candidato de fluidez a7766fd1d24ad62e (QA; sem publicar)"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$BASE"
+          git push origin HEAD:"$BRANCH" --force-with-lease="$BRANCH:$GITHUB_SHA"
