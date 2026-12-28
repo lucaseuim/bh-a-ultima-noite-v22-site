@@ -1,11 +1,11 @@
-name: Preparar candidata compilada validada (sem publicar)
+name: Preparar candidata RTC (sem publicar)
 on:
   push:
-    branches: [dot/qa-promote-compiled-dd10370-20261228]
+    branches: [fix/qa-promote-rtc-4bf4b82-20261228]
 permissions:
   contents: write
 concurrency:
-  group: qa-compiled-dd10370
+  group: qa-compiled-rtc-4bf4b82
   cancel-in-progress: false
 jobs:
   prepare:
@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 2
+          fetch-depth: 8
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /.github/
@@ -28,29 +28,31 @@ jobs:
             /dist/motor.bin
             /dist/perfil.js
             /dist/radio.js
-            /dist/bh-97cd1428939ea274.pck
-            /dist/bh-97cd1428939ea274.pck.part1
-            /dist/bh-97cd1428939ea274.pck.parts.json
+            /dist/bh-dd10370e3c8e1f98.pck
+            /dist/bh-dd10370e3c8e1f98.pck.part1
+            /dist/bh-dd10370e3c8e1f98.pck.parts.json
           persist-credentials: true
       - name: Validar base e montar pacote idêntico à QA local
         shell: bash
         run: |
           set -euo pipefail
-          BASE=1471562df4fa0cdbd03ee53bd4f0eb34f3d04ef1
-          BRANCH=refs/heads/dot/qa-promote-compiled-dd10370-20261228
+          BASE=0437f706e355ebbaa1e8772acd815866eaa491a6
+          BRANCH=refs/heads/fix/qa-promote-rtc-4bf4b82-20261228
           test "$GITHUB_REF" = "$BRANCH"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$BASE"
           test "$(git ls-remote origin "$BRANCH" | cut -f1)" = "$GITHUB_SHA"
           git merge-base --is-ancestor "$BASE" HEAD
-          test "$(git diff --name-only "$BASE" HEAD | sort)" = "$(printf '%s\n' .github/qa-promote/payload.pck .github/qa-promote/promote.py .github/qa-promote/repack_compiled.py .github/workflows/qa-prepare-compiled.yml .github/workflows/pages.yml | sort)"
+          test "$(git diff --name-only "$BASE" HEAD | sort)" = "$(printf '%s\n' .github/qa-promote/payload.b64 .github/qa-promote/promote.py .github/qa-promote/repack_compiled.py .github/workflows/qa-prepare-compiled.yml .github/workflows/pages.yml | sort)"
+          base64 -d .github/qa-promote/payload.b64 > .github/qa-promote/payload.pck
+          echo '66683b72f3d06395ec51bb722dcdf184d34ecb45b5930e01820a43982a6050f0  .github/qa-promote/payload.pck' | sha256sum -c -
           python3 .github/qa-promote/promote.py
           python3 -m unittest discover -s .github/bh-v4 -p test_audit.py
           # Generated branch only. Main remains untouched, and deploy is not invoked.
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add --sparse dist/index.html dist/index.js dist/index.service.worker.js dist/bh-dd10370e3c8e1f98.pck dist/bh-dd10370e3c8e1f98.pck.part1 dist/bh-dd10370e3c8e1f98.pck.parts.json .github/bh-v4/baseline.json .github/bh-v4/test_audit.py
-          git rm .github/qa-promote/payload.pck .github/qa-promote/promote.py .github/qa-promote/repack_compiled.py
-          git commit -m "BH: preparar release compilado dd10370 (aguarda promoção)"
+          git add --sparse dist/index.html dist/index.js dist/index.service.worker.js dist/bh-4bf4b82b969ee7a2.pck dist/bh-4bf4b82b969ee7a2.pck.part1 dist/bh-4bf4b82b969ee7a2.pck.parts.json .github/bh-v4/baseline.json .github/bh-v4/test_audit.py
+          git rm .github/qa-promote/payload.b64 .github/qa-promote/promote.py .github/qa-promote/repack_compiled.py
+          git commit -m "BH: preparar release compilado 4bf4b82 (aguarda promoção)"
           test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$BASE"
           git push origin HEAD:"$BRANCH" --force-with-lease="$BRANCH:$GITHUB_SHA"
