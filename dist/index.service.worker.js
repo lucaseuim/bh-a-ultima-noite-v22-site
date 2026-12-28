@@ -4,7 +4,7 @@
 // Incrementing CACHE_VERSION will kick off the install event and force
 // previously cached resources to be updated from the network.
 /** @type {string} */
-const CACHE_VERSION = 'bh-97cd1428939ea274-devoradora-carga2-shellb91c836bde31c94d';
+const CACHE_VERSION = 'bh-dd10370e3c8e1f98-qa-integrada-shellee3c7de1bca9d060';
 /** @type {string} */
 const CACHE_PREFIX = 'BH — A Última No-sw-cache-';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
@@ -14,10 +14,10 @@ const OFFLINE_URL = 'index.offline.html';
 const ENSURE_CROSSORIGIN_ISOLATION_HEADERS = true;
 // Files that will be cached on load.
 /** @type {string[]} */
-const CACHED_FILES = ["index.manifest.json","index.png","index.144x144.png","index.180x180.png","index.512x512.png","index.apple-touch-icon.png","radio.js","perfil.js?v=login7&bh-profile=f10c7d600f18dfdd","rua.png","menu-praca-sete.png","index.html","index.js?bh-runtime=51f09f2e3ceec575","index.offline.html","index.icon.png","apple-touch-icon.png","index.audio.worklet.js?bh-runtime=51f09f2e3ceec575","index.audio.position.worklet.js?bh-runtime=51f09f2e3ceec575"];
+const CACHED_FILES = ["index.manifest.json","index.png","index.144x144.png","index.180x180.png","index.512x512.png","index.apple-touch-icon.png","radio.js","perfil.js?v=login7&bh-profile=f10c7d600f18dfdd","rua.png","menu-praca-sete.png","index.html","index.js?bh-runtime=51f09f2e3ceec575&bh-build=ee3c7de1bca9d060","index.offline.html","index.icon.png","apple-touch-icon.png","index.audio.worklet.js?bh-runtime=51f09f2e3ceec575","index.audio.position.worklet.js?bh-runtime=51f09f2e3ceec575"];
 // Files that we might not want the user to preload, and will only be cached on first load.
 /** @type {string[]} */
-const CACHEABLE_FILES = ["motor.bin?bh-runtime=51f09f2e3ceec575","bh-97cd1428939ea274.pck","bh-97cd1428939ea274.pck.part1"];
+const CACHEABLE_FILES = ["motor.bin?bh-runtime=51f09f2e3ceec575","bh-dd10370e3c8e1f98.pck","bh-dd10370e3c8e1f98.pck.part1"];
 const FULL_CACHE = CACHED_FILES.concat(CACHEABLE_FILES);
 
 self.addEventListener('install', (event) => {
