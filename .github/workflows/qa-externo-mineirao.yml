@@ -1,0 +1,77 @@
+name: QA estacionamento externo Mineirão
+on:
+  push:
+    branches: [dot/qa-externo-mineirao-20261228]
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/qa-externo/
+            dist/bh-1a73e4f2a8650880.pck
+            dist/bh-1a73e4f2a8650880.pck.part1
+          sparse-checkout-cone-mode: false
+      - name: Capturas reais do estacionamento e decolagem
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/externo
+          cd /tmp/externo
+          unzip -q "$GITHUB_WORKSPACE/.github/qa-externo/compiled.zip"
+          cat "$GITHUB_WORKSPACE/dist/bh-1a73e4f2a8650880.pck" "$GITHUB_WORKSPACE/dist/bh-1a73e4f2a8650880.pck.part1" > official.pck
+          python repack.py
+          echo "6def939cfdc48897cee46d2a8e77524b4114316cb949ea99cbdd53eef8415d08  candidate.pck" | sha256sum -c -
+          python visual_pack.py
+          curl -fL --retry 2 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o godot.zip
+          unzip -q godot.zip
+          chmod +x Godot_v4.7.2-stable_linux.x86_64
+          mkdir -p "$GITHUB_WORKSPACE/visual_externo"
+          export LIBGL_ALWAYS_SOFTWARE=1
+          export BH_VISUAL_PREFIX="$GITHUB_WORKSPACE/visual_externo/"
+          if ! xvfb-run -a -s "-screen 0 1024x640x24" ./Godot_v4.7.2-stable_linux.x86_64 --rendering-method gl_compatibility --main-pack visual.pck --script res://qa_visual.gd > visual.log 2>&1; then grep -E 'QA_|SCRIPT ERROR' visual.log; exit 1; fi
+          grep QA_EXT_VISUAL_OK visual.log
+          test "$(find "$GITHUB_WORKSPACE/visual_externo" -name '*.png' | wc -l)" -eq 7
+          grep QA_EXT_VISUAL visual.log > "$GITHUB_WORKSPACE/visual_externo/metricas.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: visual-externo
+          path: visual_externo
+          retention-days: 1
+  stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 3
+      - name: Gerar candidato limpo, sem promover
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/stage-externo
+          cp .github/qa-externo/{compiled.zip,stage.py} /tmp/stage-externo/
+          cd /tmp/stage-externo
+          unzip -q compiled.zip
+          cat "$GITHUB_WORKSPACE/dist/bh-1a73e4f2a8650880.pck" "$GITHUB_WORKSPACE/dist/bh-1a73e4f2a8650880.pck.part1" > official.pck
+          python repack.py
+          echo "6def939cfdc48897cee46d2a8e77524b4114316cb949ea99cbdd53eef8415d08  candidate.pck" | sha256sum -c -
+          cd "$GITHUB_WORKSPACE"
+          git fetch origin main --depth=1
+          test "$(git rev-parse FETCH_HEAD)" = "ee42c233b316fdca6a7f7c3a0e31786b39e51b4f"
+          git checkout --detach "ee42c233b316fdca6a7f7c3a0e31786b39e51b4f"
+          python /tmp/stage-externo/stage.py /tmp/stage-externo/candidate.pck
+          python -I .github/bh-v4/audit.py
+          python -m unittest discover -s .github/bh-v4 -p 'test*.py'
+          git add .github/bh-v4/baseline.json dist/bh-6def939cfdc48897.pck dist/bh-6def939cfdc48897.pck.part1 dist/bh-6def939cfdc48897.pck.parts.json dist/index.html dist/index.js dist/index.service.worker.js
+          test "$(git diff --cached --name-only | wc -l)" -eq 7
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Candidato final jatinho estacionamento externo voltado norte"
+          test "$(git rev-parse HEAD^)" = "ee42c233b316fdca6a7f7c3a0e31786b39e51b4f"
+          git push origin HEAD:refs/heads/dot/release-externo-mineirao-pack-20261228
+          echo "Candidato: $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
