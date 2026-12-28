@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
-	<head><meta name="bh-build" content="1da08e0d03ce78e4">
+	<head><meta name="bh-build" content="f878ca6c9879d2cc">
 <meta name="bh-runtime" content="51f09f2e3ceec575">
 <meta http-equiv="Content-Security-Policy" content="form-action 'none'; base-uri 'none'; object-src 'none'"><meta name="referrer" content="no-referrer">
 		<meta charset="utf-8">
@@ -160,11 +160,18 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
 </section>
 <datalist id="perfis-salvos"></datalist>
 <input list="perfis-salvos" name="nome" placeholder="Nome de jogador" aria-label="Nome de jogador" autocomplete="username" required minlength="3" maxlength="32">
-<input id="senha" type="password" placeholder="Senha" aria-label="Senha" autocomplete="current-password" required minlength="8" maxlength="128">
+<input id="senha" type="password" placeholder="Senha" aria-label="Senha" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required minlength="8" maxlength="128">
 <button type="button" id="conferir-senha" aria-controls="senha" style="justify-self:end;background:transparent;padding:3px 0;color:#ffd28f;border:0;font-size:14px">Mostrar senha</button>
 <label id="sessao-lembrar-label" style="font-size:13px;line-height:1.4;color:#cdd9e6">
   <input type="checkbox" id="sessao-lembrar" style="width:auto;margin-right:5px;vertical-align:middle"> Manter conectado neste navegador por até 30 dias. Não use em aparelho compartilhado.
 </label>
+<details id="diagnostico-local" style="font-size:13px;color:#cdd9e6">
+  <summary>Diagnóstico local do perfil</summary>
+  <small>Confira as cópias deste navegador sem alterar senha, perfil ou progresso. Só teste a senha digitada se quiser.</small>
+  <button type="button" id="diagnostico-copias" style="margin:6px 0">Verificar cópias (sem senha)</button>
+  <button type="button" id="diagnostico-senha">Verificar senha digitada (somente leitura)</button>
+  <pre id="diagnostico-resultado" role="status" aria-live="polite" style="font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0"></pre>
+</details>
 <span id="msg"  role="status"></span>
 <button name="acessar">Entrar</button>
 <div><button name="troca" type="button">Criar perfil</button><button name="visita" type="button">Jogar como convidado</button></div>
@@ -565,7 +572,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
   canvas?.addEventListener("webglcontextlost", contextLost, {capture:true, passive:false});
 })();
 </script>
-<script src="index.js?bh-runtime=51f09f2e3ceec575&bh-build=1da08e0d03ce78e4"></script>
+<script src="index.js?bh-runtime=51f09f2e3ceec575&bh-build=f878ca6c9879d2cc"></script>
 		<script>
 window.jogarBH=function(){
 if(window.bhEngineStarting)return;
@@ -809,5 +816,5 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
   }
  }
 })();</script>
-<script src="perfil.js?v=login9&bh-profile=67fc179b5b19a5e0"></script></body>
+<script src="perfil.js?v=login10&bh-profile=d78fe4978b33fb3c"></script></body>
 </html>
