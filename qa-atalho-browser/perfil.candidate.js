@@ -1,0 +1,482 @@
+const enc=new TextEncoder()
+const bytes=n=>crypto.getRandomValues(new Uint8Array(n))
+const AVISO_CRIPTO='Não foi possível verificar a senha neste navegador. Abra o jogo no endereço HTTPS oficial, feche outras abas e tente novamente. Não apague os dados do atalho.'
+const AVISO_EXISTE='Esse nome já existe neste dispositivo.'
+const AVISO_ILEGIVEL='Senha incorreta ou perfil danificado. Confira a senha no próprio jogo e tente no atalho/navegador original. Não apague os dados nem crie outro perfil com o mesmo nome.'
+function exigirCripto(){
+ if(globalThis.isSecureContext===false||typeof crypto==='undefined'||!crypto.subtle||typeof crypto.subtle.deriveKey!=='function'||typeof crypto.subtle.decrypt!=='function')throw Error(AVISO_CRIPTO)
+}
+async function chave(senha,sal){
+ const base=await crypto.subtle.importKey('raw',enc.encode(senha),'PBKDF2',false,['deriveKey'])
+ return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',iterations:600000,salt:new Uint8Array(sal)},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])
+}
+function perfilDB(){
+ return new Promise((resolve,reject)=>{
+  const req=indexedDB.open('bh-perfis-v1',1)
+  let expirou=false
+  const falhar=()=>{
+   expirou=true
+   clearTimeout(timer)
+   reject(Error('Banco local ocupado. Feche outras abas do jogo e tente novamente.'))
+  }
+  const timer=setTimeout(falhar,3500)
+  req.onblocked=falhar
+  req.onupgradeneeded=()=>req.result.createObjectStore('perfis')
+  req.onsuccess=()=>{
+   clearTimeout(timer)
+   if(expirou){req.result.close();return}
+   req.result.onversionchange=()=>req.result.close()
+   resolve(req.result)
+  }
+  req.onerror=falhar
+ })
+}
+async function copiaPerfil(id,valor){
+ const db=await perfilDB()
+ try{return await new Promise((resolve,reject)=>{
+  const tx=db.transaction('perfis',valor===undefined?'readonly':'readwrite')
+  const store=tx.objectStore('perfis')
+  const req=valor===undefined?store.get(id):store.put(valor,id)
+  const timer=setTimeout(()=>{
+   try{tx.abort()}catch{}
+   reject(Error('Tempo esgotado ao acessar o perfil.'))
+  },3500)
+  tx.oncomplete=()=>{clearTimeout(timer);resolve(req.result)}
+  tx.onerror=tx.onabort=()=>{clearTimeout(timer);reject(tx.error)}
+ })}finally{db.close()}
+}
+// A revisão é metadado opcional: registros antigos sem revisão continuam válidos.
+const AVISO_CONFLITO_PERFIL='Cópias conflitantes deste perfil. O progresso não pode ser salvo neste aparelho até regularizar o perfil. Preserve as duas cópias e entre no aparelho original. Não apague os dados.'
+function revisaoPerfil(conta){
+ return Number.isSafeInteger(conta?.rev)&&conta.rev>=0?conta.rev:0
+}
+function lerRegistroPerfil(raw){
+ if(!raw)return null
+ try{
+  const conta=JSON.parse(raw)
+  const octetos=(a,n)=>Array.isArray(a)&&(n===undefined||a.length===n)&&a.every(v=>Number.isInteger(v)&&v>=0&&v<=255)
+  return conta&&octetos(conta.sal,16)&&octetos(conta.iv,12)&&octetos(conta.dados)&&conta.dados.length>16?conta:null
+ }catch{return null}
+}
+function salIgual(a,b){
+ return a.length===b.length&&Array.from(a).every((v,i)=>v===b[i])
+}
+function comTravaPerfil(id,tarefa){
+ const locks=typeof navigator!=='undefined'?navigator.locks:null
+ if(!locks||typeof locks.request!=='function')return Promise.resolve().then(tarefa)
+ const controle=new AbortController()
+ const timer=setTimeout(()=>controle.abort(),10000)
+ return Promise.resolve().then(()=>locks.request('bh:gravar:'+id,{signal:controle.signal},()=>{
+  clearTimeout(timer)
+  return tarefa()
+ })).catch(err=>{
+  if(controle.signal.aborted)throw Error('Outro acesso está usando este perfil. Tente novamente.')
+  throw err
+ }).finally(()=>clearTimeout(timer))
+}
+async function fontesPerfil(id){
+ let local=null,backup=null,erroDB=null,erroLocal=null
+ try{local=localStorage.getItem(id)}catch(err){erroLocal=err}
+ try{backup=await copiaPerfil(id)}catch(err){erroDB=err}
+ return {local,backup,erroDB,erroLocal,fontes:[{raw:local,conta:lerRegistroPerfil(local)},{raw:backup,conta:lerRegistroPerfil(backup)}]}
+}
+// Só considere reservas locais criadas pelo próprio reparo, do mesmo ID e sal.
+// Nunca tente senhas alternativas e nunca consulte a rede.
+async function reservasPerfil(id,sal=null){
+ const prefixo='bh:perfil-reserva:'+id.slice('bh:perfil:'.length)+':'
+ const chaves=new Map()
+ const prefixoValido=k=>typeof k==='string'&&k.startsWith(prefixo)&&/^[a-f0-9]{64}$/.test(k.slice(prefixo.length))
+ function incluir(k,raw){
+  if(prefixoValido(k)&&typeof raw==='string'&&!chaves.has(k+'\0'+raw))chaves.set(k+'\0'+raw,{k,raw})
+ }
+ try{
+  for(let i=0;i<localStorage.length;i++){
+   const k=localStorage.key(i)
+   if(prefixoValido(k))incluir(k,localStorage.getItem(k))
+  }
+ }catch{}
+ try{
+  const db=await perfilDB()
+  try{
+   const registros=await new Promise((resolve,reject)=>{
+    const tx=db.transaction('perfis','readonly'),store=tx.objectStore('perfis')
+    const req=store.getAllKeys()
+    const valores=[]
+    const timer=setTimeout(()=>{try{tx.abort()}catch{};reject(Error('Tempo esgotado ao consultar reservas.'))},3500)
+    req.onsuccess=()=>{
+     for(const k of req.result){
+      if(!prefixoValido(k))continue
+      const r=store.get(k)
+      r.onsuccess=()=>{if(typeof r.result==='string')valores.push([k,r.result])}
+     }
+    }
+    tx.oncomplete=()=>{clearTimeout(timer);resolve(valores)}
+    tx.onerror=tx.onabort=()=>{clearTimeout(timer);reject(tx.error)}
+   })
+   for(const [k,raw] of registros)incluir(k,raw)
+  }finally{db.close()}
+ }catch{}
+ const candidatos=[],vistos=new Set()
+ for(const {k,raw} of chaves.values()){
+  if(vistos.has(raw))continue
+  const conta=lerRegistroPerfil(raw)
+  if(!conta||(sal&&!salIgual(conta.sal,sal)))continue
+  // Não aceite uma entrada renomeada nem uma reserva alterada.
+  try{if(await chaveReservaPerfil(id,raw)!==k)continue}catch{continue}
+  vistos.add(raw)
+  candidatos.push({raw,conta})
+ }
+ return candidatos
+}
+// Arquive a cópia antiga antes de reparar. A reserva contém somente o
+// registro criptografado já existente, nunca a senha, e não é um perfil.
+async function chaveReservaPerfil(id,raw){
+ const texto=typeof raw==='string'?raw:JSON.stringify(raw)
+ const digest=await crypto.subtle.digest('SHA-256',enc.encode(texto))
+ const hex=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('')
+ return 'bh:perfil-reserva:'+id.slice('bh:perfil:'.length)+':'+hex
+}
+async function repararLocalPerfil(id,esperado,registro,soArquivar=false){
+ // Se faltar espaço para preservar a cópia danificada, não a sobrescreva.
+ try{
+  if(localStorage.getItem(id)!==esperado)return false
+  if(esperado!==null){
+   const reserva=await chaveReservaPerfil(id,esperado)
+   if(localStorage.getItem(id)!==esperado)return false
+   if(localStorage.getItem(reserva)===null)localStorage.setItem(reserva,esperado)
+   if(localStorage.getItem(reserva)!==esperado)return false
+  }
+  if(localStorage.getItem(id)!==esperado)return false
+  if(soArquivar)return true
+  localStorage.setItem(id,registro)
+  return localStorage.getItem(id)===registro
+ }catch{return false}
+}
+async function repararBackupPerfil(id,esperado,registro,soArquivar=false){
+ const reserva=esperado==null?null:await chaveReservaPerfil(id,esperado)
+ const db=await perfilDB()
+ try{return await new Promise((resolve,reject)=>{
+  const tx=db.transaction('perfis','readwrite'),store=tx.objectStore('perfis')
+  const req=store.get(id)
+  let reparou=false
+  const timer=setTimeout(()=>{try{tx.abort()}catch{};reject(Error('Tempo esgotado ao reparar a cópia.'))},3500)
+  req.onsuccess=()=>{
+   // CAS dentro da mesma transação: não perder progresso concorrente.
+   if((req.result??null)!==(esperado??null))return
+   if(reserva)store.put(esperado,reserva)
+   if(!soArquivar)store.put(registro,id)
+   reparou=true
+  }
+  tx.oncomplete=()=>{clearTimeout(timer);resolve(reparou)}
+  tx.onerror=tx.onabort=()=>{clearTimeout(timer);reject(tx.error||Error('Reparo local não concluído.'))}
+ })}finally{db.close()}
+}
+function conferirSal(fontes,sal){
+ if(fontes.some(f=>f.conta&&!salIgual(f.conta.sal,sal)))
+  throw Error(AVISO_CONFLITO_PERFIL)
+}
+async function pontosRegistro(conta,key){
+ const dados=await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(conta.iv)},key,new Uint8Array(conta.dados))
+ const xp=Number(new TextDecoder().decode(dados))
+ if(!Number.isFinite(xp))throw Error('Pontos inválidos.')
+ return xp
+}
+async function gravar(id,key,sal,xp,rev,permitirLocal=true,permitirDB=true){
+ const iv=bytes(12)
+ const dados=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(String(xp)))
+ const registro=JSON.stringify({iv:[...iv],sal:[...sal],dados:[...new Uint8Array(dados)],rev})
+ let ok=false
+ if(permitirLocal)try{localStorage.setItem(id,registro);ok=true}catch{}
+ if(permitirDB)try{await copiaPerfil(id,registro);ok=true}catch{}
+ if(!ok)throw Error('Armazenamento indisponível neste navegador.')
+}
+async function gravarSemRegressao(id,key,sal,xp,rev){
+ // O jogo só credita XP; uma aba antiga não pode reduzir pontos já ganhos.
+ // Não acumule deltas de duas partidas: este protocolo envia XP absoluto.
+ const {fontes,erroLocal,erroDB}=await fontesPerfil(id)
+ conferirSal(fontes,sal)
+ const vistos=new Set()
+ for(const f of fontes){
+  if(!f.conta||vistos.has(f.raw))continue
+  vistos.add(f.raw)
+  rev=Math.max(rev,revisaoPerfil(f.conta))
+  try{xp=Math.max(xp,await pontosRegistro(f.conta,key))}catch{}
+ }
+ rev=Math.max(Date.now(),rev+1)
+ await gravar(id,key,sal,xp,rev,!erroLocal,!erroDB)
+ return {xp,rev}
+}
+async function abrir(nome,senha,novo,opcional=false,inicial=0){
+ exigirCripto()
+ const id='bh:perfil:'+nome.toLowerCase()
+ return comTravaPerfil(id,async()=>{
+  try{return await abrirPerfil(id,senha,novo,opcional,inicial)}
+  catch(err){
+   // Safari pode retomar o atalho com a primeira leitura ou a primeira
+   // operação WebCrypto indisponível. Repita uma única vez, usando a senha
+   // exatamente como recebida e relendo as réplicas. Nunca tente outra senha.
+   // Não repita criação, conflitos, restaurações parciais ou gravações.
+   if(novo||(!err.leituraIncompleta&&err.message!==AVISO_ILEGIVEL&&err.message!==AVISO_CRIPTO))throw err
+   await new Promise(resolve=>setTimeout(resolve,350))
+   return abrirPerfil(id,senha,false,opcional,inicial)
+  }
+ })
+}
+async function abrirPerfil(id,senha,novo,opcional,inicial){
+ // Uma gravação pode ter chegado apenas a uma das duas cópias.
+ // Leia ambas antes de escolher; nunca copie dados de outro ID.
+ const {local,backup,erroDB,erroLocal,fontes}=await fontesPerfil(id)
+ if(!local&&erroDB){
+  const falha=Error('Uma cópia do perfil está indisponível. Feche outras abas do jogo e tente novamente neste atalho. Seus dados foram mantidos.')
+  falha.leituraIncompleta=true
+  throw falha
+ }
+ let sal,key,xp=inicial,rev=0,fila=Promise.resolve(),conflitoIdentidade=false
+ if(novo){
+  if(fontes.some(f=>f.conta)||(await reservasPerfil(id)).length)throw Error(AVISO_EXISTE)
+  if(local||backup)throw Error('Cópia local danificada. Preserve os dados do outro aparelho.')
+  // Nunca cadastre novamente um nome se uma das áreas não pôde ser lida.
+  // O perfil anterior pode estar justamente nessa área.
+  if(erroLocal||erroDB)throw Error('Não foi possível confirmar se este nome já existe. Feche outras abas e tente novamente. Nenhum cadastro foi alterado.')
+  sal=bytes(16)
+  key=await chave(senha,sal)
+  rev=Date.now()
+  await gravar(id,key,sal,xp,rev,!erroLocal,!erroDB)
+ }else{
+  const candidatos=fontes.filter(f=>f.conta).sort((a,b)=>revisaoPerfil(b.conta)-revisaoPerfil(a.conta))
+  // Sem réplicas legíveis, aceite somente reservas íntegras com uma única
+  // identidade estrutural e autenticação pela senha fornecida.
+  let apenasReservas=false
+  if(!candidatos.length){
+   const reservas=await reservasPerfil(id)
+   if(reservas.length){
+    if(reservas.some(f=>!salIgual(f.conta.sal,reservas[0].conta.sal)))throw Error(AVISO_CONFLITO_PERFIL)
+    candidatos.push(...reservas)
+    apenasReservas=true
+   }else{
+    if(erroLocal||erroDB){
+     const falha=Error('Uma cópia do perfil está indisponível. Feche outras abas do jogo e tente novamente neste atalho. Seus dados foram mantidos.')
+     falha.leituraIncompleta=true
+     throw falha
+    }
+    if(local||backup)throw Error('Cópia local danificada. Preserve os dados do outro aparelho.')
+    if(opcional)return null
+    throw Error('Perfil local ausente. Confira o nome e abra o jogo no navegador onde criou o perfil. Não apague os dados do aparelho antigo.')
+   }
+  }
+  // Uma cópia pode estar ilegível ou ter sido recriada com outra senha.
+  // Autentique cada identidade separadamente; não misture os seus pontos.
+  const grupos=[]
+  for(const f of candidatos){
+   let grupo=grupos.find(g=>salIgual(g.sal,f.conta.sal))
+   if(!grupo){grupo={sal:f.conta.sal,candidatos:[]};grupos.push(grupo)}
+   grupo.candidatos.push(f)
+  }
+  const autenticados=[]
+  let chaveDerivada=false,erroCripto=false
+  for(const grupo of grupos){
+   let chaveGrupo
+   try{chaveGrupo=await chave(senha,grupo.sal);chaveDerivada=true}catch{erroCripto=true;continue}
+   let escolhido=null,valorGrupo=0,revGrupo=0,deReserva=apenasReservas
+   const validos=new Set(),vistos=new Set(),comRevisao=grupo.candidatos.some(f=>revisaoPerfil(f.conta)>0)
+   for(const f of grupo.candidatos){
+    if(vistos.has(f.raw))continue
+    vistos.add(f.raw)
+    try{
+     const valor=await pontosRegistro(f.conta,chaveGrupo)
+     validos.add(f.raw)
+     if(!escolhido||((comRevisao||apenasReservas)&&valor>valorGrupo)){
+      escolhido=f;valorGrupo=valor;revGrupo=revisaoPerfil(f.conta)
+     }
+    }catch(err){if(err?.name&&err.name!=='OperationError'&&err.name!=='DataError'&&err.name!=='Error')erroCripto=true}
+   }
+   // Somente quando nenhuma réplica atual autentica e há uma única
+   // identidade estrutural. Em conflito de sal não restaure nada.
+   if(!escolhido&&grupos.length===1&&!erroCripto){
+    const reservas=await reservasPerfil(id,grupo.sal)
+    for(const f of reservas){
+     if(vistos.has(f.raw))continue
+     vistos.add(f.raw)
+     try{
+      const valor=await pontosRegistro(f.conta,chaveGrupo)
+      validos.add(f.raw)
+      const revisao=revisaoPerfil(f.conta)
+      if(!escolhido||valor>valorGrupo||(valor===valorGrupo&&revisao>revGrupo)){
+       escolhido=f;valorGrupo=valor;revGrupo=revisao;deReserva=true
+      }
+     }catch(err){if(err?.name&&err.name!=='OperationError'&&err.name!=='DataError'&&err.name!=='Error')erroCripto=true}
+    }
+   }
+   if(escolhido)autenticados.push({grupo,chaveGrupo,escolhido,valorGrupo,revGrupo,validos,deReserva})
+  }
+  if(!autenticados.length&&(erroLocal||erroDB)){
+   const indisponivel=Error('Uma cópia do perfil está indisponível. Feche outras abas do jogo e tente novamente neste atalho. Seus dados foram mantidos.')
+   indisponivel.leituraIncompleta=true
+   throw indisponivel
+  }
+  if(!autenticados.length)throw Error(!chaveDerivada||erroCripto?AVISO_CRIPTO:AVISO_ILEGIVEL)
+  if(autenticados.length>1)throw Error('Duas cópias distintas autenticaram este nome. Preserve os dados e entre no aparelho original.')
+  const autenticado=autenticados[0],escolhido=autenticado.escolhido
+  const conflito=grupos.length>1
+  conflitoIdentidade=conflito
+  sal=autenticado.grupo.sal;key=autenticado.chaveGrupo;xp=autenticado.valorGrupo;rev=autenticado.revGrupo
+  // Restaure ausências/corrupção e cópias comprovadamente antigas.
+  // Registros legados divergentes sem revisão não têm uma ordem conhecida:
+  // preserve ambas as cópias até a próxima gravação solicitada pelo jogo.
+  const podeRestaurar=f=>f.raw!==escolhido.raw&&(!f.conta||!autenticado.validos.has(f.raw)||rev>revisaoPerfil(f.conta))
+  if(autenticado.deReserva){
+   // Restauração de reserva só inicia partida após preservar ambas as
+   // réplicas originais na sua própria área de armazenamento. Não deixe
+   // uma gravação de XP posterior sobrescrever cópia não arquivada.
+   const falha=()=>Error('Reserva válida encontrada, mas não foi possível preservar todas as cópias atuais. Feche outras abas e tente novamente. Não apague os dados.')
+   if(conflito||erroCripto||erroLocal||erroDB)throw falha()
+   const atuais=await fontesPerfil(id)
+   if(atuais.erroLocal||atuais.erroDB||atuais.local!==local||(atuais.backup??null)!==(backup??null))throw falha()
+   conferirSal(atuais.fontes,sal)
+   // Arquive as duas réplicas antes de alterar qualquer uma delas:
+   // quota indisponível no IDB jamais deve restaurar apenas o local.
+   if(!(await repararLocalPerfil(id,local,escolhido.raw,true)))throw falha()
+   try{if(!(await repararBackupPerfil(id,backup,escolhido.raw,true)))throw falha()}catch{throw falha()}
+   if(!(await repararLocalPerfil(id,local,escolhido.raw)))throw falha()
+   try{if(!(await repararBackupPerfil(id,backup,escolhido.raw)))throw falha()}catch{throw falha()}
+  }else{
+  if(!conflito&&!erroCripto&&!erroLocal&&podeRestaurar(fontes[0]))await repararLocalPerfil(id,local,escolhido.raw)
+  if(!conflito&&!erroCripto&&!erroDB&&podeRestaurar(fontes[1])){
+   // Recheck after the login lock is released: do not overwrite a backup
+   // updated by another tab while this asynchronous repair was waiting.
+   fila=comTravaPerfil(id,async()=>{
+    const atuais=await fontesPerfil(id)
+    conferirSal(atuais.fontes,sal)
+    if(!atuais.erroDB&&(atuais.backup??null)===(backup??null))await repararBackupPerfil(id,backup,escolhido.raw)
+   }).catch(()=>{})
+  }
+  }
+  rev=Math.max(rev,...autenticado.grupo.candidatos.map(f=>revisaoPerfil(f.conta)))
+ }
+ return {xp,conflitoIdentidade,salvar:v=>{
+  if(conflitoIdentidade)return Promise.reject(Error(AVISO_CONFLITO_PERFIL))
+  if(!Number.isFinite(v))return Promise.reject(Error('Pontos inválidos.'))
+  const tarefa=fila.then(()=>comTravaPerfil(id,async()=>{
+   const salvo=await gravarSemRegressao(id,key,sal,Math.max(xp,v),rev)
+   xp=salvo.xp
+   rev=salvo.rev
+   return xp
+  }))
+  fila=tarefa.catch(()=>{})
+  return tarefa
+ }}
+}
+async function nomesLocais(){
+ const prefixo='bh:perfil:', nomes=new Set()
+ function incluir(k){
+  if(typeof k==='string'&&k.startsWith(prefixo)){
+   const nome=k.slice(prefixo.length)
+   if(nome.length>=3&&nome.length<=32)nomes.add(nome)
+  }
+ }
+ try{for(let i=0;i<localStorage.length;i++)incluir(localStorage.key(i))}catch{}
+ try{
+  const db=await perfilDB()
+  try{
+   const keys=await new Promise((resolve,reject)=>{
+    const req=db.transaction('perfis','readonly').objectStore('perfis').getAllKeys()
+    req.onsuccess=()=>resolve(req.result)
+    req.onerror=()=>reject(req.error)
+   })
+   keys.forEach(incluir)
+  }finally{db.close()}
+ }catch{}
+ return [...nomes]
+}
+function iniciarPerfil(){
+ const f=document.querySelector('#perfil'),msg=document.querySelector('#msg')
+ let novo=false,ocupado=false
+ let perfilAutenticado=null
+ Object.defineProperty(window,'bhPerfilAutenticado',{get:()=>perfilAutenticado,configurable:false})
+ Object.defineProperty(window,'bhPerfil',{get:()=>perfilAutenticado||'guest',set:()=>{},configurable:false})
+ let anterior=''
+ try{anterior=localStorage.getItem('bh:ultimo-perfil')||''}catch{}
+ let editou=false
+ f.nome.addEventListener('input',()=>{editou=true;msg.textContent=""})
+ f.senha.addEventListener?.('input',()=>{if(!ocupado)msg.textContent=''})
+ nomesLocais().then(nomes=>{
+  const lista=document.querySelector('#perfis-salvos')
+  if(!lista)return
+  for(const nome of nomes){
+   const item=document.createElement('option')
+   item.value=nome===anterior.toLowerCase()?anterior:nome
+   lista.append(item)
+  }
+  if(editou||novo||ocupado||f.nome.value)return
+  if(nomes.includes(anterior.toLowerCase()))f.nome.value=anterior
+  else if(nomes.length===1)f.nome.value=nomes[0]
+ })
+ const ver=document.querySelector('#conferir-senha')
+ function ocultar(){
+  f.senha.type='password'
+  if(ver)ver.textContent='Mostrar senha'
+ }
+ if(ver){
+  ver.onclick=()=>{
+   if(ocupado)return
+   if(f.senha.type==='password'){f.senha.type='text';ver.textContent='Ocultar senha'}
+   else ocultar()
+  }
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)ocultar()})
+ }
+ f.troca.onclick=()=>{
+  if(ocupado)return
+  ocultar()
+  novo=!novo
+  f.troca.textContent=novo?'Já tenho perfil':'Criar perfil'
+  f.acessar.textContent=novo?'Cadastrar e jogar':'Entrar'
+  f.senha.autocomplete=novo?'new-password':'current-password'
+  f.senha.value=''
+  msg.textContent=novo?'Use uma senha exclusiva de 8 ou mais caracteres.':''
+ }
+ function iniciar(conta,nome=''){
+  // A autenticação de uma cópia não identifica o dono do checkpoint que
+  // usa somente o nome. Não abra a partida enquanto essa identidade é ambígua.
+  if(conta.conflitoIdentidade)throw Error(AVISO_CONFLITO_PERFIL+' A partida não foi iniciada para não misturar salvamentos.')
+  perfilAutenticado=nome?'p:'+nome.trim().toLowerCase():'guest'
+  if(window.bhPerfil==='p:lucas'){
+   try{if(localStorage.getItem('bh:modelo:p:lucas')===null)localStorage.setItem('bh:modelo:p:lucas','625')}catch{}
+  }
+  if(nome)try{localStorage.setItem('bh:ultimo-perfil',nome);navigator.storage?.persist?.().catch(()=>{})}catch{}
+  window.bhXP=conta.xp
+  window.bhSalvar=xp=>{
+   window.bhXP=Math.max(window.bhXP||0,xp)
+   conta.salvar(xp).then(gravado=>{
+    if(Number.isFinite(gravado))window.bhXP=Math.max(window.bhXP||0,gravado)
+   }).catch(err=>alert(err?.message||'Não foi possível salvar os pontos neste aparelho.'))
+  }
+  f.reset()
+  document.querySelector('#entrada').remove()
+  window.jogarBH()
+ }
+ f.visita.onclick=()=>{if(!ocupado)iniciar({xp:0,salvar:async()=>{}})}
+ f.onsubmit=async e=>{
+  e.preventDefault()
+  if(ocupado)return
+  ocupado=true
+  ocultar()
+  msg.textContent='Aguarde…'
+  try{
+   const nome=f.nome.value.trim()
+   if(nome.length<3)throw Error('Digite pelo menos 3 caracteres no nome.')
+   const senha=f.senha.value
+   if(novo&&senha.length<8)throw Error('Use uma senha de pelo menos 8 caracteres.')
+   iniciar(await abrir(nome,senha,novo),nome)
+  }catch(err){
+   ocupado=false
+   if(novo&&err.message===AVISO_EXISTE){
+    f.troca.onclick()
+    msg.textContent='Perfil encontrado. Digite a senha original e toque em Entrar. Nenhum cadastro foi alterado.'
+   }else if(err.message===AVISO_ILEGIVEL){
+    msg.textContent='Perfil encontrado. A segunda verificação também não abriu as cópias locais. Confira e digite a senha original manualmente, sem preenchimento automático. Não crie outro perfil nem apague dados. Use Mostrar senha para conferir.'
+   }else msg.textContent=err.message
+
+  }
+ }
+}
+if(typeof document!=='undefined')iniciarPerfil()
