@@ -24,7 +24,7 @@ jobs:
           echo 'aface42600584d226536e08e4d7d6e3667e784dad674fb70cd8bbe8e46e5412d  p0'|sha256sum -c -
           echo '6602f9afaa13da9429f6b43a9ab715e4cd4b2bb5fa39f46069ebc7b640b726fb  p1'|sha256sum -c -
           cat p0 p1 > base.pck
-          echo '935cc6a0d1087253704d33d933074041a84a33215f25827e1439fb3cb37aa903  qa/devoradora/compiled_delta.zip'|sha256sum -c -
+          echo '7fe436ef71d7171ad654b6650e7e1ed828fdc0267c3197c37d2081b8031309ee  qa/devoradora/compiled_delta.zip'|sha256sum -c -
           mkdir site
           for f in index.html index.js motor.bin index.audio.worklet.js index.audio.position.worklet.js perfil.js identidade-aba.js radio.js radio-jatinho.js index.manifest.json rua.png menu-praca-sete.png index.png index.144x144.png index.180x180.png index.512x512.png index.apple-touch-icon.png; do
             curl -fsSL --retry 2 "$u/$f" -o "site/$f"
