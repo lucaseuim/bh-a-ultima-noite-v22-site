@@ -1,0 +1,24 @@
+name: Preparar fluidez e nitidez
+on:
+  push:
+    branches: ['codex/fluidez-2912']
+permissions:
+  contents: write
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+      - run: |
+          set -eu
+          test "$(git rev-parse HEAD^)" = "ecfcd7d96634be42462b17f4e9f587a685f44a7f"
+          cp -r qa-perf "$RUNNER_TEMP/perf"
+          git checkout -b release/fluidez-2912 HEAD^
+          (cd "$RUNNER_TEMP/perf" && python stage.py "$GITHUB_WORKSPACE")
+          git add .github/bh-v4/baseline.json dist/index.html dist/index.js dist/index.service.worker.js
+          git add -f dist/bh-1661e055bf7aab61.pck*
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Otimizar missões, túnel e nitidez dos personagens"
+          git push origin HEAD:refs/heads/release/fluidez-2912
