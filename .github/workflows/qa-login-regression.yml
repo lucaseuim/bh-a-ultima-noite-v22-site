@@ -1,0 +1,33 @@
+name: QA login cross-version
+on:
+  workflow_call:
+  push:
+    branches: [dot/login-regression-lock-20261229]
+permissions:
+  contents: read
+jobs:
+  profile-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /dist/index.html
+            /dist/perfil.js
+            /dist/index.service.worker.js
+            /.github/bh-v4/
+      - name: Testar contrato do perfil e gate de publicação
+        env:
+          BH_BROWSER: ${{ matrix.browser }}
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/bh-login-qa" --no-audit --no-fund playwright@1.62.1
+          node "$RUNNER_TEMP/bh-login-qa/node_modules/playwright/cli.js" install --with-deps "$BH_BROWSER"
+          NODE_PATH="$RUNNER_TEMP/bh-login-qa/node_modules" node .github/bh-v4/profile-contract.cjs "$BH_BROWSER"
