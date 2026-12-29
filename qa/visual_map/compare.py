@@ -3,7 +3,7 @@ import numpy as np
 from PIL import Image
 route=int(sys.argv[1]);out=pathlib.Path("out")/("rep"+os.environ["REP"]);out.mkdir(exist_ok=True)
 pid=int(os.environ["PROFILE"]);profiles={"DAVI" if pid==0 else "KING":pid}
-selected={"4-0":[1],"6-652":[4],"7-0":[3],"7-652":[3],"8-0":[1,3,5],"8-652":[1,5]}[f"{route}-{pid}"]
+selected={"6-652":[4],"8-0":[1]}[f"{route}-{pid}"]
 pairs=[];records={}
 def load(v,p):
  f=out/v/p/"result.json"

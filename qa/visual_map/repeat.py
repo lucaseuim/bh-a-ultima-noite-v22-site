@@ -1,5 +1,5 @@
-import json,sys,pathlib,statistics
-route,pid=map(int,sys.argv[1:]); expected={"4-0":[1],"6-652":[4],"7-0":[3],"7-652":[3],"8-0":[1,3,5],"8-652":[1,5]}[f"{route}-{pid}"]
+import json,sys,pathlib,statistics,os
+route,pid=map(int,sys.argv[1:]); expected={"6-652":[4],"8-0":[1]}[f"{route}-{pid}"]
 out=pathlib.Path("out"); p="DAVI" if pid==0 else "KING"
 records=[]
 for rep in [1,2]:
@@ -20,7 +20,7 @@ for a in expected:
   same_hard=(all(r["p95"]>1.10 for r in rr) or all(r["fps"]<.90 for r in rr))
   if same_hard:x["status"]="FAIL";x["reason"].append("same-profile sustained >10% in both counterbalanced repetitions")
  pairs.append(x)
-summary={"route":route,"profile":pid,"expected":len(expected),"measured_ids":sum(x["measured_pair"] for x in pairs),"measured_repeats":sum(x["measured_repeats"] for x in pairs),"counts":{k:sum(x["status"]==k for x in pairs) for k in ["PASS","FAIL","HOLD","NOT_TESTED"]},"pairs":pairs}
+summary={"route":route,"profile":pid,"block":os.environ["BLOCK"],"expected":len(expected),"measured_ids":sum(x["measured_pair"] for x in pairs),"measured_repeats":sum(x["measured_repeats"] for x in pairs),"counts":{k:sum(x["status"]==k for x in pairs) for k in ["PASS","FAIL","HOLD","NOT_TESTED"]},"pairs":pairs}
 (out/"group-summary.json").write_text(json.dumps(summary,indent=2))
 for x in pairs:print("D2_CASE",x["id"],x["status"],x.get("timing_median"),"sharp_min",x.get("sharpness_min"),"reasons",x["reason"])
 print("D2_GROUP",json.dumps({k:v for k,v in summary.items() if k!="pairs"}))

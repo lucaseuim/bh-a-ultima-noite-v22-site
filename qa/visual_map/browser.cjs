@@ -3,7 +3,7 @@ const fs=require("fs"),path=require("path");
 const route=Number(process.env.ROUTE||1), output="out";
 fs.mkdirSync(output,{recursive:true});
 const pad=n=>String(n).padStart(2,"0");
-const PROFILE=Number(process.env.PROFILE);const SELECT={"4-0":[1],"6-652":[4],"7-0":[3],"7-652":[3],"8-0":[1,3,5],"8-652":[1,5]};
+const PROFILE=Number(process.env.PROFILE);const SELECT={"6-652":[4],"8-0":[1]};
 const selected=SELECT[route+"-"+PROFILE];if(!selected)throw Error("unselected route");
 const ids=p=>selected.map(i=>"R"+pad(route)+"-A"+pad(i)+"-"+(p===652?"KING":"DAVI"));
 async function session(variant,profile,rep){
@@ -92,6 +92,7 @@ async function session(variant,profile,rep){
  }
 }
 (async()=>{
- const order=(route+PROFILE)%2?[["base",1],["candidate",1],["candidate",2],["base",2]]:[["candidate",1],["base",1],["base",2],["candidate",2]];
+ const block=process.env.BLOCK;if(!["ABBA","BAAB"].includes(block))throw Error("invalid block");
+ const order=block==="ABBA"?[["base",1],["candidate",1],["candidate",2],["base",2]]:[["candidate",1],["base",1],["base",2],["candidate",2]];
  console.log("INTRA_PROFILE_ORDER",route,PROFILE,JSON.stringify(order));for(const [v,rep] of order)await session(v,PROFILE,rep);
 })().catch(e=>{console.error(e.stack);process.exitCode=1});
