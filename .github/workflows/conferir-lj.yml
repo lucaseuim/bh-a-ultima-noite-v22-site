@@ -1,0 +1,42 @@
+name: Confirmar distribuição LJ
+on:
+  push:
+    branches: [codex/conferir-lj-c4e6e6ca]
+permissions: {}
+jobs:
+  conferir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verificar build, perfil, rádio e SHA das duas partes
+        run: |
+          python3 - <<'PY'
+          import urllib.request,hashlib,json,time
+          base="https://lucaseuim.github.io/bh-a-ultima-noite-v22-site/"
+          sha="93bdc4768d8e012c0018a864f5291d949d802cc4ad6306afda2f10a8834c1250"
+          def get(name):
+              with urllib.request.urlopen(base+name+'?ver='+sha[:16],timeout=65) as f:
+                  assert f.status==200
+                  return f.read()
+          for i in range(5):
+              html=get('index.html')
+              if sha[:16].encode() in html:break
+              time.sleep(8)
+          assert sha[:16].encode() in html
+          for file,expected in [('perfil.js','67fc179b5b19a5e0e19826bc948e849510767a9a3fca89131f1bfdec743fb6b1'),('radio-jatinho.js','a615a36d4411a06aa77ef4a111d7535db704aa435b9b99d42c611343b595dc0e')]:
+              assert hashlib.sha256(get(file)).hexdigest()==expected
+          name="bh-"+sha[:16]+".pck"
+          m=json.loads(get(name+".parts.json"))
+          assert m['sha256']==sha and len(m['parts'])==2
+          h=hashlib.sha256()
+          total=0
+          for i,p in enumerate(m['parts']):
+              file=name+('.part1' if i else '')
+              assert file==p['name']
+              data=get(file)
+              assert len(data)==p['bytes'] and hashlib.sha256(data).hexdigest()==p['sha256']
+              h.update(data)
+              total+=len(data)
+          assert h.hexdigest()==sha and total==m['bytes']==144121548
+          print("LJ_PUBLICO_OK",total,sha)
+          PY
