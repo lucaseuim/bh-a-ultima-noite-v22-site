@@ -1,0 +1,72 @@
+name: Voo integrado 3bb4ca5
+on:
+  push:
+    branches: [codex/compilar-voo-3bb4ca5]
+permissions:
+  contents: write
+jobs:
+  integrar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/voo/
+            /.github/bh-v4/
+            /dist/*
+            !/dist/*.pck*
+            /dist/bh-6def939cfdc48897.pck*
+      - name: Compilar e conferir
+        run: |
+          set -euo pipefail
+          cd .github/voo
+          curl -fsSL --retry 2 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o /tmp/g.zip
+          unzip -q /tmp/g.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot
+          chmod +x godot
+          ./godot --headless --path src --editor --import
+          ./godot --headless --path src --export-pack Web "$PWD/delta.pck"
+          timeout 40 ./godot --headless --path src -s res://integrado.gd >qa.log 2>&1 || { tail -40 qa.log; exit 1; }
+          grep '332 checks 0 falhas' qa.log
+          unzip -q input.zip packlib.py visual_fixture.pck visual_pack.py
+          python build.py
+          python visual_pack.py
+      - name: Capturas
+        run: |
+          set -euo pipefail
+          cd .github/voo
+          mkdir visual
+          export BH_VISUAL_PREFIX="$PWD/visual/" LIBGL_ALWAYS_SOFTWARE=1
+          timeout 390 xvfb-run -a -s "-screen 0 1024x640x24" ./godot --rendering-method gl_compatibility --main-pack visual.pck --script res://qa_visual.gd >visual/log.txt 2>&1 || { tail -40 visual/log.txt; exit 1; }
+          grep QA_EXT_VISUAL_OK visual/log.txt
+          test "$(find visual -name '*.png' | wc -l)" -eq 10
+          ! grep 'SCRIPT ERROR' visual/log.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: voo-integrado
+          path: |
+            .github/voo/visual
+            .github/voo/qa.log
+            .github/voo/resumo.txt
+          retention-days: 1
+      - name: Preparar candidato separado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          test "$(git rev-parse HEAD^)" = "8c90d3a3f347f26f5eb89bca04d4d4f61de66009"
+          git add -f --sparse .github/bh-v4/baseline.json dist/index.{html,js,service.worker.js} $(cat .github/voo/files.txt)
+          git rm -rf --cached --sparse .github/voo
+          git rm --cached --sparse .github/workflows/voo-integrado.yml
+          tree=$(git write-tree)
+          commit=$(git commit-tree "$tree" -p HEAD^ -m "BH: integrar cabine, voo e HUD 3bb4ca5 no Mineirão")
+          git diff --stat HEAD^ "$commit"
+          gh auth setup-git
+          git push origin "$commit:refs/heads/codex/voo-final-3bb4ca5"
