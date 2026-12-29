@@ -1,0 +1,50 @@
+name: QA HUD de voo mobile
+on:
+  push:
+    branches: [dot/qa-hud-voo-mobile-20261229]
+permissions:
+  contents: read
+jobs:
+  comparacao:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      matrix:
+        variante: [antes, depois]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/qa-hud-voo/
+            dist/bh-6def939cfdc48897.pck
+            dist/bh-6def939cfdc48897.pck.part1
+          sparse-checkout-cone-mode: false
+      - name: Render real do jogo
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/hud
+          cd /tmp/hud
+          unzip -q "$GITHUB_WORKSPACE/.github/qa-hud-voo/compiled.zip"
+          cat "$GITHUB_WORKSPACE/dist/bh-6def939cfdc48897.pck" "$GITHUB_WORKSPACE/dist/bh-6def939cfdc48897.pck.part1" > official.pck
+          python repack.py
+          sha256sum -c sha.txt
+          python visual_pack.py
+          curl -fL --retry 2 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o godot.zip
+          unzip -q godot.zip
+          chmod +x Godot_v4.7.2-stable_linux.x86_64
+          mkdir -p "$GITHUB_WORKSPACE/visual"
+          export LIBGL_ALWAYS_SOFTWARE=1
+          export BH_VISUAL_PREFIX="$GITHUB_WORKSPACE/visual/"
+          PACK=visual.pck
+          if [ "${{ matrix.variante }}" = antes ]; then PACK=visual-before.pck; fi
+          if ! xvfb-run -a -s "-screen 0 1024x640x24" ./Godot_v4.7.2-stable_linux.x86_64 --rendering-method gl_compatibility --main-pack "$PACK" --script res://qa_visual.gd > visual.log 2>&1; then grep -E 'QA_|SCRIPT ERROR' visual.log; exit 1; fi
+          grep QA_EXT_VISUAL_OK visual.log
+          test "$(find "$GITHUB_WORKSPACE/visual" -name '*.png' | wc -l)" -eq 10
+          grep QA_EXT_VISUAL visual.log > "$GITHUB_WORKSPACE/visual/metricas.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hud-${{ matrix.variante }}
+          path: visual
+          retention-days: 1
