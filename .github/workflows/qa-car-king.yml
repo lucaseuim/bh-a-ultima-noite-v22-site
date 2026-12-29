@@ -1,4 +1,4 @@
-name: BH QA carro King candidata A-B (sem deploy)
+name: BH QA carro King V2 quadro antes da carga A-B (sem deploy)
 on:
   push:
     branches: [dot/qa-carro-king-20261229]
@@ -22,7 +22,7 @@ jobs:
           curl -fsSL --retry 2 "$u/bh-b4e4e759e0cd2f34.pck" -o p0
           curl -fsSL --retry 2 "$u/bh-b4e4e759e0cd2f34.pck.part1" -o p1
           cat p0 p1 > base.pck
-          echo '7fe087e0d9706a10a61e4f775cce1e815b64277ea0e1ec902efdb61584278dcf  qa/car_qa/fixture.zip'|sha256sum -c -
+          echo 'c24ef1747f84edcf6e59fb47b371a64dfbf5f059c6d36a4c97147a0ef8439f12  qa/car_qa/fixture.zip'|sha256sum -c -
           mkdir site
           for f in index.html index.js motor.bin index.audio.worklet.js index.audio.position.worklet.js perfil.js identidade-aba.js radio.js radio-jatinho.js index.manifest.json rua.png menu-praca-sete.png index.png index.144x144.png index.180x180.png index.512x512.png index.apple-touch-icon.png; do
             curl -fsSL --retry 2 "$u/$f" -o "site/$f"
@@ -37,7 +37,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: car-king-qa-prod
+          name: car-king-qa-prod-v2
           path: |
             qa/car_qa/*.log
             qa/car_qa/result-*.json
