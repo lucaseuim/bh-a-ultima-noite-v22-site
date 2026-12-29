@@ -1,0 +1,43 @@
+name: BH QA estágio Devoradora pública (sem promoção)
+on:
+  push:
+    branches: [dot/qa-stage-devoradora-prep-20261229]
+permissions:
+  contents: read
+jobs:
+  stage:
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /qa/dev-stage/
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 549cd55c41d5fdb5be78d7b1e40e3a3817e012f8
+          path: candidate
+          fetch-depth: 1
+      - name: Preparar candidato Devoradora aprovado, auditar e preservar rollback
+        run: |
+          set -euo pipefail
+          test "$(git -C candidate rev-parse HEAD)" = "549cd55c41d5fdb5be78d7b1e40e3a3817e012f8"
+          test "$(git -C candidate ls-remote --heads origin refs/heads/main | cut -f1)" = "549cd55c41d5fdb5be78d7b1e40e3a3817e012f8"
+          test "$(git -C candidate ls-remote --heads origin refs/heads/dot/qa-stage-devoradora-20261229 | cut -f1)" = "549cd55c41d5fdb5be78d7b1e40e3a3817e012f8"
+          echo '7fe436ef71d7171ad654b6650e7e1ed828fdc0267c3197c37d2081b8031309ee  qa/dev-stage/compiled_delta.zip' | sha256sum -c -
+          python3 qa/dev-stage/stage.py candidate
+          cd candidate
+          GITHUB_EVENT_NAME=push python3 -I .github/bh-v4/audit.py
+          python3 -m unittest discover -s .github/bh-v4 -p 'test_*.py'
+          git add .github/bh-v4/baseline.json .github/workflows/pages.yml dist/bh-b4e4e759e0cd2f34.pck dist/bh-b4e4e759e0cd2f34.pck.part1 dist/bh-b4e4e759e0cd2f34.pck.parts.json dist/index.html dist/index.js dist/index.service.worker.js
+          test "$(git diff --cached --name-only | wc -l)" = 8
+          git diff --cached --name-only
+          git -c user.name='BH QA' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "BH: liberar Devoradora solo a todos, candidata auditada sem promoção"
+          test "$(git rev-parse HEAD^)" = "549cd55c41d5fdb5be78d7b1e40e3a3817e012f8"
+          test "$(git ls-remote --heads origin refs/heads/main | cut -f1)" = "549cd55c41d5fdb5be78d7b1e40e3a3817e012f8"
+          git push origin HEAD:refs/heads/dot/qa-stage-devoradora-20261229
+          git rev-parse HEAD
