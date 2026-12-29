@@ -55,8 +55,24 @@ def audit(folder,pin,online=False,fetch=urllib.request.urlopen):
                 check(left==0 and remote.digest()==h.digest(),"cdn")
     check(total.hexdigest()==pack and size==pin["bytes"],"package")
     return size
+def verify_profile_gate(pin):
+    # Um release não pode desativar inadvertidamente a trava de autenticação
+    # entre versões nem apontar o shell para um perfil.js diferente do testado.
+    pages=pathlib.Path(".github/workflows/pages.yml").read_text()
+    gate=pathlib.Path(".github/workflows/qa-login-regression.yml").read_text()
+    tests=pathlib.Path(".github/bh-v4/profile-contract.cjs")
+    check(re.search(r"(?m)^  profile_regression:\s*\n    uses: \./\.github/workflows/qa-login-regression\.yml\s*$",pages)!=None,"profile_gate")
+    check(re.search(r"(?m)^  deploy:\s*\n    needs: profile_regression\s*$",pages)!=None,"profile_gate")
+    check("workflow_call:" in gate and "browser: [chromium, webkit]" in gate and "node .github/bh-v4/profile-contract.cjs" in gate and "continue-on-error:" not in gate,"profile_gate")
+    check(tests.is_file() and not tests.is_symlink() and "BH_PROFILE_REGRESSION_PASS" in tests.read_text(),"profile_gate")
+    h=pathlib.Path("dist/index.html").read_text()
+    w=pathlib.Path("dist/index.service.worker.js").read_text()
+    scripts=re.findall(r'<script[^>]+src=["\'](perfil\.js[^"\']*)["\']',h)
+    check(len(scripts)==1 and "bh-profile="+pin["files"]["perfil.js"][:16] in scripts[0] and w.count('"'+scripts[0]+'"')==1,"profile_shell")
+    print("BH_V4_PROFILE_GATE_REQUIRED")
 def run():
     pin=json.loads(pathlib.Path(__file__).with_name("baseline.json").read_text())
+    verify_profile_gate(pin)
     event=os.environ["GITHUB_EVENT_NAME"]
     check(event in ("push","pull_request","workflow_run","schedule","workflow_dispatch"),"event")
     online=event in ("workflow_run","schedule","workflow_dispatch")

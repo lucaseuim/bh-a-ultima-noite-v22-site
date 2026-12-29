@@ -627,6 +627,146 @@ async function continuarSessaoPerfilSemTrava(nonce){
   return contaPerfil(s.id,s.key,s.sal,xp,rev,Promise.resolve(),false,false,nonce)
  })
 }
+// Diagnóstico voluntário e somente leitura. Não usa abrir(), pois o login
+// pode reparar cópias. Não registra/salva/manda dados nem tenta outra senha.
+const LIMITE_RESERVAS_DIAG=24
+function lerBancoDiagnosticoPerfil(id,prefixo){
+ return new Promise(resolve=>{
+  let db=null,req=null,tx=null,finalizado=false
+  const terminar=r=>{if(finalizado)return;finalizado=true;clearTimeout(timer);try{db?.close()}catch{};resolve(r)}
+  const indisponivel=()=>terminar({estado:'indisponível',raw:null,reservas:[],quantidade:0,reservasIndisponiveis:true})
+  const timer=setTimeout(()=>{try{tx?.abort()}catch{};indisponivel()},3500)
+  try{req=indexedDB.open('bh-perfis-v1')}catch{indisponivel();return}
+  // Se o banco não existir, aborte a abertura: nem criar outra área de
+  // perfil faz parte do diagnóstico.
+  req.onupgradeneeded=()=>{try{req.transaction.abort()}catch{};terminar({estado:'ausente',raw:null,reservas:[],quantidade:0,reservasIndisponiveis:false})}
+  req.onerror=indisponivel;req.onblocked=indisponivel
+  req.onsuccess=()=>{
+   db=req.result
+   if(finalizado){db.close();return}
+   if(!db.objectStoreNames.contains('perfis')){terminar({estado:'ausente',raw:null,reservas:[],quantidade:0,reservasIndisponiveis:false});return}
+   let raw=null,reservas=[],quantidade=0,reservasIndisponiveis=false
+   try{
+    tx=db.transaction('perfis','readonly')
+    const store=tx.objectStore('perfis'),r=store.get(id)
+    let lido=false
+    r.onsuccess=()=>{raw=r.result??null;lido=true}
+    // Restringe chaves por prefixo; nunca abre valores de outro ID.
+    const faixa=typeof IDBKeyRange!=='undefined'?IDBKeyRange.bound(prefixo,prefixo+'\uffff'):undefined
+    try{
+     const k=store.getAllKeys(faixa)
+     k.onsuccess=()=>{
+      const chaves=k.result.filter(x=>typeof x==='string'&&x.startsWith(prefixo)&&/^[a-f0-9]{64}$/.test(x.slice(prefixo.length)))
+      quantidade=chaves.length
+      for(const chave of chaves.slice(0,LIMITE_RESERVAS_DIAG)){
+       const v=store.get(chave);v.onsuccess=()=>reservas.push({chave,raw:v.result??null})
+      }
+     }
+    }catch{reservasIndisponiveis=true}
+    tx.oncomplete=()=>terminar({estado:lido?'lido':'indisponível',raw,reservas,quantidade,reservasIndisponiveis})
+    tx.onerror=tx.onabort=indisponivel
+   }catch{indisponivel()}
+  }
+ })
+}
+function gruposDiagnosticoPerfil(candidatos){
+ const grupos=[]
+ for(const f of candidatos){
+  let g=grupos.find(x=>salIgual(x.sal,f.conta.sal))
+  if(!g){g={sal:f.conta.sal,candidatos:[]};grupos.push(g)}
+  g.candidatos.push(f)
+ }
+ return grupos
+}
+async function diagnosticarPerfilLocal(nome,senha=null){
+ const limpo=String(nome).trim()
+ if(limpo.length<3||limpo.length>32)throw Error('Digite o nome do perfil no campo acima.')
+ const id='bh:perfil:'+limpo.toLowerCase(),prefixo='bh:perfil-reserva:'+limpo.toLowerCase()+':'
+ let localRaw=null,localEstado='lido',reservasLocais=[],quantidadeLocal=0,reservasLocalIndisponiveis=false
+ try{localRaw=localStorage.getItem(id)}catch{localEstado='indisponível'}
+ try{
+  for(let i=0;i<localStorage.length;i++){
+   const k=localStorage.key(i)
+   if(typeof k!=='string'||!k.startsWith(prefixo)||!/^[a-f0-9]{64}$/.test(k.slice(prefixo.length)))continue
+   quantidadeLocal++
+   if(reservasLocais.length<LIMITE_RESERVAS_DIAG)reservasLocais.push({chave:k,raw:localStorage.getItem(k)})
+  }
+ }catch{reservasLocalIndisponiveis=true}
+ const banco=await lerBancoDiagnosticoPerfil(id,prefixo)
+ let webcrypto=true
+ try{exigirCripto();if(typeof crypto.subtle.digest!=='function')webcrypto=false}catch{webcrypto=false}
+ function estado(raw,estadoLeitura){
+  if(estadoLeitura==='indisponível')return 'leitura indisponível'
+  if(raw===null||raw===undefined)return 'ausente'
+  return lerRegistroPerfil(raw)?'estrutura reconhecida':'estrutura ilegível'
+ }
+ const atuais=[{raw:localRaw,conta:lerRegistroPerfil(localRaw)},{raw:banco.raw,conta:lerRegistroPerfil(banco.raw)}].filter(f=>f.conta)
+ const grupos=gruposDiagnosticoPerfil(atuais),reservas=[],vistos=new Set()
+ let estrutural=0,integras=0,integridadeNaoConferida=0
+ for(const f of [...reservasLocais,...banco.reservas]){
+  if(typeof f.raw!=='string'||vistos.has(f.chave+'\0'+f.raw))continue
+  vistos.add(f.chave+'\0'+f.raw)
+  const conta=lerRegistroPerfil(f.raw)
+  if(!conta)continue
+  estrutural++
+  if(!webcrypto){integridadeNaoConferida++;continue}
+  try{if(await chaveReservaPerfil(id,f.raw)!==f.chave)continue}catch{integridadeNaoConferida++;continue}
+  integras++;reservas.push({raw:f.raw,conta})
+ }
+ const gruposReservas=gruposDiagnosticoPerfil(reservas)
+ const teste={realizado:typeof senha==='string'&&senha.length>0,derivacoes:0,atuaisAutenticadas:0,atuaisRejeitadas:0,reservasAutenticadas:0,reservasRejeitadas:0,conteudoInvalido:0,interrupcoes:0}
+ if(teste.realizado&&webcrypto){
+  const conferidos=new Set()
+  async function derivar(g){teste.derivacoes++;try{return await chave(senha,g.sal)}catch{teste.interrupcoes++;return null}}
+  async function conferir(candidatos,key,reserva){
+   for(const f of candidatos){
+    if(conferidos.has(f.raw))continue
+    conferidos.add(f.raw)
+    try{await pontosRegistro(f.conta,key);teste[reserva?'reservasAutenticadas':'atuaisAutenticadas']++}
+    catch(err){
+     if(err?.name==='OperationError'||err?.name==='DataError')teste[reserva?'reservasRejeitadas':'atuaisRejeitadas']++
+     else if(err?.message==='Pontos inválidos.')teste.conteudoInvalido++
+     else teste.interrupcoes++
+    }
+   }
+  }
+  // Exatamente a senha fornecida, uma derivação por identidade elegível;
+  // nenhuma alternativa, repetição automática ou teste de reserva de outro sal.
+  if(grupos.length){
+   for(const g of grupos){
+    const key=await derivar(g);if(!key)continue
+    await conferir(g.candidatos,key,false)
+    if(grupos.length===1&&!teste.atuaisAutenticadas&&!teste.interrupcoes)await conferir(reservas.filter(f=>salIgual(f.conta.sal,g.sal)),key,true)
+   }
+  }else if(gruposReservas.length===1&&localEstado!=='indisponível'&&banco.estado!=='indisponível'){const g=gruposReservas[0],key=await derivar(g);if(key)await conferir(g.candidatos,key,true)}
+ }else if(teste.realizado&&!webcrypto)teste.interrupcoes++
+ // Apenas categorias e contagens. Nunca devolver nome, ID, sal, IV,
+ // ciphertext, XP, senha, chaves de reserva ou conteúdo dos registros.
+ return {webcrypto,local:estado(localRaw,localEstado),backup:estado(banco.raw,banco.estado),identidadesAtuais:grupos.length,identidadesReservas:gruposReservas.length,reservas:{encontradas:quantidadeLocal+banco.quantidade,estrutura:estrutural,integras,integridadeNaoConferida,foraDaIdentidadeAtual:grupos.length===1?reservas.filter(f=>!salIgual(f.conta.sal,grupos[0].sal)).length:0,leituraIncompleta:reservasLocalIndisponiveis||banco.reservasIndisponiveis,limitePorArea:LIMITE_RESERVAS_DIAG},teste}
+}
+function textoDiagnosticoPerfil(d){
+ const t=d.teste,r=d.reservas,linhas=[
+  'Diagnóstico somente neste navegador. Nenhum perfil foi alterado.',
+  'WebCrypto: '+(d.webcrypto?'disponível':'indisponível'),
+  'Cópia principal: '+d.local,
+  'Cópia de segurança: '+d.backup,
+  'Identidades reconhecidas nas cópias atuais: '+d.identidadesAtuais,
+  'Reservas locais: '+r.encontradas+' referenciadas; '+r.estrutura+' estruturas reconhecidas; '+r.integras+' íntegra(s) verificadas (até '+r.limitePorArea+' por área).',
+  'Identidades em reservas verificadas: '+d.identidadesReservas
+ ]
+ if(r.foraDaIdentidadeAtual)linhas.push('Reservas de outra identidade: '+r.foraDaIdentidadeAtual+'; não testadas por segurança.')
+ if(r.integridadeNaoConferida||r.leituraIncompleta)linhas.push('A leitura/integridade de algumas reservas ficou incompleta.')
+ if(d.identidadesAtuais>1||(!d.identidadesAtuais&&d.identidadesReservas>1))linhas.push('Há identidades conflitantes. Não tente restaurar ou misturar essas cópias.')
+ if(!t.realizado)linhas.push('Senha não testada.')
+ else{
+  linhas.push('Conteúdos atuais distintos autenticados: '+t.atuaisAutenticadas+'; rejeitadas: '+t.atuaisRejeitadas+'.')
+  linhas.push('Conteúdos distintos de reservas elegíveis autenticados: '+t.reservasAutenticadas+'; rejeitadas: '+t.reservasRejeitadas+'.')
+  if(t.conteudoInvalido||t.interrupcoes)linhas.push('Conteúdo inválido: '+t.conteudoInvalido+'; operações interrompidas: '+t.interrupcoes+'.')
+  if(!t.atuaisAutenticadas&&!t.reservasAutenticadas)linhas.push('A verificação não comprovou acesso. Não é possível distinguir senha diferente de dados danificados apenas pela rejeição criptográfica.')
+ }
+ linhas.push('Não apague os dados, não crie outro perfil com o mesmo nome e não envie sua senha.')
+ return linhas.join('\n')
+}
 async function nomesLocais(){
  const prefixo='bh:perfil:', nomes=new Set()
  function incluir(k){
@@ -656,6 +796,7 @@ function iniciarPerfil(){
  Object.defineProperty(window,'bhPerfilAutenticado',{get:()=>perfilAutenticado,configurable:false})
  Object.defineProperty(window,'bhPerfil',{get:()=>perfilAutenticado||'guest',set:()=>{},configurable:false})
  const kingSolicitado=bhKingDeviceEnrollment.challenge()!==null
+ const diagnosticoSolicitado=location.hash==='#diagnostico-perfil'
  if(kingSolicitado){
   f.troca.hidden=true;f.visita.hidden=true
   msg.textContent='Cadastro King: entre no perfil Lucas já existente. Não crie outro perfil.'
@@ -679,21 +820,49 @@ function iniciarPerfil(){
  })
  const ver=document.querySelector('#conferir-senha')
  const painel=document.querySelector('#sessao-local'),lembrar=document.querySelector('#sessao-lembrar'),legenda=document.querySelector('#sessao-lembrar-label'),continuar=document.querySelector('#sessao-continuar'),sair=document.querySelector('#sessao-sair'),contato=document.querySelector('#sessao-local-nome')
- let sessaoVisivel=null,interagiuSessao=false
- for(const campo of [f.nome,f.senha])for(const evento of ['pointerdown','keydown'])campo.addEventListener?.(evento,()=>{interagiuSessao=true})
- function modoSessao(s){
+ const secDiag=document.querySelector('#diagnostico-local'),verCopias=document.querySelector('#diagnostico-copias'),verSenhaDiag=document.querySelector('#diagnostico-senha'),resultadoDiag=document.querySelector('#diagnostico-resultado')
+ if(secDiag){secDiag.hidden=!diagnosticoSolicitado;secDiag.open=diagnosticoSolicitado}
+ async function executarDiagnostico(testarSenha){
+  if(ocupado||!resultadoDiag||!diagnosticoSolicitado)return
+  const nome=f.nome.value.trim(),senha=testarSenha?f.senha.value:null
+  if(testarSenha&&!senha){resultadoDiag.textContent='Digite a senha original no campo acima antes de verificar.';return}
+  ocupado=true;resultadoDiag.textContent='Verificando cópias locais, sem alterar dados…'
+  try{const resultado=await diagnosticarPerfilLocal(nome,senha)
+   resultadoDiag.textContent=f.nome.value.trim()===nome?textoDiagnosticoPerfil(resultado):'O nome mudou durante a verificação. Verifique novamente.'
+  }catch(err){resultadoDiag.textContent=err?.message==='Digite o nome do perfil no campo acima.'?err.message:'Não foi possível concluir o diagnóstico local. Nenhum perfil foi alterado.'}finally{ocupado=false}
+ }
+ if(verCopias)verCopias.onclick=()=>executarDiagnostico(false)
+ if(verSenhaDiag)verSenhaDiag.onclick=()=>executarDiagnostico(true)
+ let sessaoVisivel=null,interagiuSessao=false,geracaoSessao=0
+ for(const campo of [f.nome,f.senha])for(const evento of ['pointerdown','keydown','input'])campo.addEventListener?.(evento,()=>{interagiuSessao=true})
+ function modoSessao(s,compacta=false){
   sessaoVisivel=s
-  if(s)f.senha.value=''
-  for(const campo of [f.nome,f.senha,ver,f.acessar,f.troca,legenda])if(campo)campo.hidden=!!s
+  if(s&&compacta)f.senha.value=''
+  for(const campo of [f.nome,f.senha,ver,f.acessar,legenda])if(campo)campo.hidden=!!s&&compacta
+  f.troca.hidden=kingSolicitado||(!!s&&compacta)
+  if(secDiag)secDiag.hidden=!diagnosticoSolicitado
   if(painel)painel.hidden=!s
-  if(contato)contato.textContent=s?'Conectado neste navegador como '+s.nome+'.':'Sessão local indisponível.'
+  if(contato)contato.textContent=s?'Sessão autorizada neste navegador como '+s.nome+'.':'Sessão local indisponível.'
   if(continuar){continuar.hidden=!s;continuar.textContent=s?'Continuar como '+s.nome:'Continuar'}
  }
- if(painel&&lembrar&&continuar&&sair){
-  lerSessaoPerfil().then(s=>{if(s&&!ocupado&&!interagiuSessao&&!novo)modoSessao(s)}).catch(()=>{})
+ async function descobrirSessao(permitirCompacta=false){
+  if(!painel||!continuar||!sair||novo||perfilAutenticado)return
+  const tentativa=++geracaoSessao
+  try{
+   const s=await lerSessaoPerfil()
+   if(tentativa!==geracaoSessao||ocupado||novo||perfilAutenticado||!f.isConnected)return
+   if(kingSolicitado&&s?.id!=='bh:perfil:lucas'){modoSessao(null);return}
+   // O preenchimento ou toque não deve esconder uma autorização real já
+   // existente. Preserve o formulário e ofereça continuação EXPLÍCITA;
+   // continuarSessaoPerfil continuará verificando grant, chave e réplicas.
+   modoSessao(s,permitirCompacta&&!interagiuSessao&&!diagnosticoSolicitado)
+  }catch{}
+ }
+ if(painel&&continuar&&sair){
+  descobrirSessao(true)
   continuar.onclick=async()=>{
    if(ocupado||!sessaoVisivel)return
-   ocupado=true;msg.textContent='Validando a sessão local…'
+   ocupado=true;++geracaoSessao;msg.textContent='Validando a sessão local…'
    const s=sessaoVisivel
    try{const conta=await continuarSessaoPerfil(s.nonce);iniciar(conta,s.nome)}catch(err){
     ocupado=false;modoSessao(null);f.nome.value=s.nome;f.senha.value='';msg.textContent=err?.message||AVISO_SESSAO_INDISPONIVEL
@@ -701,11 +870,11 @@ function iniciarPerfil(){
   }
   sair.onclick=async()=>{
    if(ocupado)return
-   ocupado=true
+   ocupado=true;++geracaoSessao
    let r
    try{r=await revogarSessaoPerfil()}catch{}
    ocupado=false
-   if(r?.revogada){modoSessao(null);f.nome.value='';f.senha.value='';lembrar.checked=false;msg.textContent=r.limpa?'Sessão encerrada neste navegador. Seu perfil e progresso foram mantidos.':'Sessão bloqueada. Feche outras abas para concluir a limpeza local. Seu perfil foi mantido.'}
+   if(r?.revogada){modoSessao(null);f.nome.value='';f.senha.value='';if(lembrar)lembrar.checked=false;msg.textContent=r.limpa?'Sessão encerrada neste navegador. Seu perfil e progresso foram mantidos.':'Sessão bloqueada. Feche outras abas para concluir a limpeza local. Seu perfil foi mantido.'}
    else{continuar.hidden=true;msg.textContent='Não foi possível encerrar a sessão local. Feche outras abas e tente sair novamente.'}
   }
  }
@@ -726,6 +895,9 @@ function iniciarPerfil(){
   if(ocupado)return
   ocultar()
   novo=!novo
+  ++geracaoSessao
+  modoSessao(null)
+  if(!novo)descobrirSessao(false)
   f.troca.textContent=novo?'Já tenho perfil':'Criar perfil'
   f.acessar.textContent=novo?'Cadastrar e jogar':'Entrar'
   f.senha.autocomplete=novo?'new-password':'current-password'
@@ -774,7 +946,7 @@ function iniciarPerfil(){
   e.preventDefault()
   if(kingSolicitado&&novo){msg.textContent='Não crie outro perfil; use o original.';return}
   if(ocupado)return
-  ocupado=true
+  ocupado=true;++geracaoSessao
   ocultar()
   msg.textContent='Aguarde…'
   try{
