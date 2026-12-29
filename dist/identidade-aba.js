@@ -26,10 +26,14 @@
   if(this!==ls||!ehAuth(k)||dona)return remove.call(this,k);
   memory.delete(k);if(persist)sremove(abaKey(k));
  };
- const hold=name=>new Promise(resolve=>{
+ const hold=name=>new Promise((resolve,reject)=>{
+  let expired=false;
+  const timer=setTimeout(()=>{expired=true;reject(new Error("Web Locks timeout"))},4000);
+  const finish=ok=>{clearTimeout(timer);resolve(ok)};
   try{navigator.locks.request(name,{ifAvailable:true},lock=>{
-   resolve(!!lock);if(lock)return new Promise(()=>{});
-  }).catch(()=>resolve(false))}catch{resolve(false)}
+   if(expired)return;
+   finish(!!lock);if(lock)return new Promise(()=>{});
+  }).catch(()=>finish(false))}catch{finish(false)}
  });
  const randomId=()=>crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
  window.bhIdentidadePronta=(async()=>{

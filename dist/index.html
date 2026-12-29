@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
-	<head><script src="identidade-aba.js?v=449196041aa1bc57"></script><meta name="bh-build" content="93bdc4768d8e012c">
+	<head><script src="identidade-aba.js?v=05a24b671073930f"></script><meta name="bh-build" content="93bdc4768d8e012c">
 <meta name="bh-runtime" content="51f09f2e3ceec575">
 <meta http-equiv="Content-Security-Policy" content="form-action 'none'; base-uri 'none'; object-src 'none'"><meta name="referrer" content="no-referrer">
 		<meta charset="utf-8">
@@ -201,7 +201,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
 
 
 
-<meta name="bh-interface" content="amigos-1">
+<meta name="bh-interface" content="amigos-2">
 <button type="button" id="nova-versao" hidden style="position:fixed;right:16px;bottom:16px;z-index:10002;border:0;border-radius:10px;padding:12px 18px;font:600 16px system-ui;color:#15120f;background:#ffbf80">Atualizar jogo</button>
 <script id="atualizar-atalho">
 (() => {
@@ -584,6 +584,16 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
   canvasBH.style.setProperty("height", "100vh", "important");
   // Limitar pixels da interface separadamente da resolução adaptativa do cenário.
   const testeGrafico = new URLSearchParams(location.search).get("teste-grafico") || "auto";
+  // Campos criados pelo Godot imediatamente antes do canvas.
+  document.addEventListener('focus', e=>{
+    const el=e.target;
+    if(!el.matches?.('input,textarea') || el.style.zIndex!=='-1' ||
+       el.parentElement!==canvasBH.parentElement || el.form)return;
+    el.setAttribute('autocorrect','off');
+    el.setAttribute('autocapitalize','none');
+    el.setAttribute('autocomplete','off');
+    el.spellcheck=false;
+  },true);
   let ultimaMedidaBH = null;
   const ajustarCanvas = () => {
     if (document.hidden || window.bhContextLost) return;
@@ -593,9 +603,10 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
     // Não realocar os buffers 3D por pequenas variações de altura.
     const focado = document.activeElement;
     if (focado && (focado.matches?.('input,textarea,[contenteditable=true]'))) return;
-    if (ultimaMedidaBH && Math.abs(width-ultimaMedidaBH.width)<8 &&
+    if (ultimaMedidaBH && canvasBH.width===ultimaMedidaBH.w && canvasBH.height===ultimaMedidaBH.h &&
+        ultimaMedidaBH.dpr===window.devicePixelRatio && Math.abs(width-ultimaMedidaBH.width)<8 &&
         Math.abs(height-ultimaMedidaBH.height)<32) return;
-    ultimaMedidaBH={width,height};
+
     const ladoMaior = Math.max(width, height);
     const escalaBase = Math.min(1, (iosBH ? 960 : 1152) / ladoMaior);
     let escala = escalaBase;
@@ -619,6 +630,7 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
     const h = Math.max(1, arredondar(height * escala));
     // A primeira imagem 3D mantém o orçamento anterior de pixels nos celulares.
     window.bhEscalaCena = Math.max(.75, Math.min(1, Math.sqrt((iosBH ? 660000 : 690000)/(w*h))));
+    ultimaMedidaBH={width,height,w,h,dpr:window.devicePixelRatio};
     if (canvasBH.width !== w) canvasBH.width = w;
     if (canvasBH.height !== h) canvasBH.height = h;
   };
@@ -627,6 +639,8 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
   const agendarCanvasBH=()=>{clearTimeout(resizeBH);resizeBH=setTimeout(ajustarCanvas,350)};
   window.addEventListener("resize",agendarCanvasBH,{passive:true});
   document.addEventListener("focusout",agendarCanvasBH);
+  window.addEventListener("pageshow",agendarCanvasBH);
+  window.visualViewport?.addEventListener("resize",agendarCanvasBH,{passive:true});
   document.addEventListener("visibilitychange",()=>{if(!document.hidden)agendarCanvasBH()});
 }
 (function () {
