@@ -1,7 +1,7 @@
 const {chromium}=require("playwright");
 const fs=require("fs");
 (async()=>{
- const variant=process.argv[2], detached=variant==="detach";
+ const variant=process.argv[2], detached=variant==="partial";
  const b=await chromium.launch({executablePath:process.env.CHROME,args:["--no-sandbox","--use-angle=swiftshader","--enable-unsafe-swiftshader","--disable-dev-shm-usage"]});
  const ctx=await b.newContext({viewport:{width:896,height:414},deviceScaleFactor:2,hasTouch:true,isMobile:true,userAgent:"Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1",serviceWorkers:"block"});
  const p=await ctx.newPage();p.setDefaultTimeout(60000);
@@ -19,7 +19,7 @@ const fs=require("fs");
  const ready=await check("ready",420000);await cmd("go");
  const mid=await check("photo",420000);let pr=await photo("drive-"+variant+".png");await cmd("resume");
  const done=await check("done",600000);let pr2=await photo("exit-"+variant+".png");
- if(done.v.drive!==0||done.v.surface_count!==8||done.v.samples.some(x=>x.video<=0||x.textures<=0||x.draws<=0)||errors.length)throw Error("gate "+JSON.stringify({done:done.v,errors}));
+ if(done.v.drive!==0||done.v.body_visible!==true||done.v.surface_count!==8||done.v.samples.some(x=>x.video<=0||x.textures<=0||x.draws<=0)||errors.length)throw Error("gate "+JSON.stringify({done:done.v,errors}));
  const result={variant,ready,mid,done,pr,pr2};fs.writeFileSync("result-"+variant+".json",JSON.stringify(result,null,2));console.log("CAR_RESULT",JSON.stringify(result));
  }finally{await b.close()}
 })().catch(e=>{console.error(e.message);process.exitCode=1});

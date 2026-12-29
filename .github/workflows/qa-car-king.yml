@@ -1,4 +1,4 @@
-name: BH QA carro King A-B (sem deploy)
+name: BH QA carro King A-B parcial (sem deploy)
 on:
   push:
     branches: [dot/qa-carro-king-20261229]
@@ -24,7 +24,7 @@ jobs:
           echo 'aface42600584d226536e08e4d7d6e3667e784dad674fb70cd8bbe8e46e5412d  p0'|sha256sum -c -
           echo '6602f9afaa13da9429f6b43a9ab715e4cd4b2bb5fa39f46069ebc7b640b726fb  p1'|sha256sum -c -
           cat p0 p1 > base.pck
-          echo '469a754da139917dfc186dae457b4b3ed3ac744bb6cbfe8496aed95d56b40cde  qa/car_qa/fixture.zip'|sha256sum -c -
+          echo 'a153526c083c12557768b8b2a5bdcc770bb7bafb7375e014a09f068c0ac3e4f6  qa/car_qa/fixture.zip'|sha256sum -c -
           mkdir site
           for f in index.html index.js motor.bin index.audio.worklet.js index.audio.position.worklet.js perfil.js identidade-aba.js radio.js radio-jatinho.js index.manifest.json rua.png menu-praca-sete.png index.png index.144x144.png index.180x180.png index.512x512.png index.apple-touch-icon.png; do
             curl -fsSL --retry 2 "$u/$f" -o "site/$f"
@@ -35,11 +35,11 @@ jobs:
           npm install --no-save --ignore-scripts playwright@1.57.0
           export CHROME="$(which google-chrome)"
           timeout 720 node browser.cjs base | tee base.log
-          timeout 720 node browser.cjs detach | tee detach.log
+          timeout 720 node browser.cjs partial | tee partial.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: car-king-qa
+          name: car-king-qa-partial
           path: |
             qa/car_qa/*.log
             qa/car_qa/result-*.json
