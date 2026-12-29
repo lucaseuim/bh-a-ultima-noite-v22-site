@@ -1,0 +1,32 @@
+name: Preparar voo e poltronas
+on:
+  push:
+    branches: ['codex/jato-2912']
+permissions:
+  contents: write
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /qa-jato/
+            /.github/bh-v4/
+            /.github/workflows/pages.yml
+            /dist/*
+            !/dist/bh-*.pck*
+            /dist/bh-2db514fdea547ccf.pck*
+      - run: |
+          set -eu
+          test "$(git rev-parse HEAD^)" = "44f430b2ff06dbeb99fd8135b25b46c6f056ced3"
+          cp -r qa-jato "$RUNNER_TEMP/jato"
+          git checkout -b release/jato-2912 HEAD^
+          (cd "$RUNNER_TEMP/jato" && python stage.py "$GITHUB_WORKSPACE")
+          git add .github/bh-v4/baseline.json dist/index.html dist/index.js dist/index.service.worker.js
+          git add --sparse -f dist/bh-2f6d730468721790.pck*
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Jatinho • decolagem assistida e alinhamento das poltronas"
+          git push origin HEAD:refs/heads/release/jato-2912
