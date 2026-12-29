@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
-	<head><script src="identidade-aba.js?v=05a24b671073930f"></script><meta name="bh-build" content="93bdc4768d8e012c">
+	<head><script src="identidade-aba.js?v=05a24b671073930f"></script><meta name="bh-build" content="164a36dfdb75057a">
 <meta name="bh-runtime" content="51f09f2e3ceec575">
 <meta http-equiv="Content-Security-Policy" content="form-action 'none'; base-uri 'none'; object-src 'none'"><meta name="referrer" content="no-referrer">
 		<meta charset="utf-8">
@@ -356,6 +356,22 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
   // Não registra conta, apelido, código de sala, senha, chat ou checkpoint.
   const diagKey = "bh:diag-render:v1", diagLossKey = "bh:diag-render:last-loss:v1";
   let perfRing = [], lastAction = "";
+  // Dimensões do backing buffer; nenhuma consulta / chamada WebGL adicional.
+  let canvasSize = canvas ? [canvas.width,canvas.height] : null;
+  let canvasChanges = 0, canvasLastChange = null;
+  const medirCanvas = () => {
+    if (!canvas || lost) return;
+    const atual = [canvas.width,canvas.height];
+    if (canvasSize && (atual[0]!==canvasSize[0] || atual[1]!==canvasSize[1])) {
+      canvasChanges++;
+      canvasLastChange={t:Date.now(),de:canvasSize,para:atual};
+    }
+    canvasSize=atual;
+  };
+  if(canvas && typeof MutationObserver==="function")
+    new MutationObserver(medirCanvas).observe(canvas,{attributes:true,attributeFilter:["width","height"]});
+  const diagCanvas = () => ({n:canvasChanges,dim:canvasSize,ultima:canvasLastChange});
+
   const clippedNumber = x => typeof x==="number" && Number.isFinite(x) && Math.abs(x)<=1e12 ? Math.round(x*100)/100 : null;
   const safeBuild = () => {
     const v = document.querySelector?.('meta[name="bh-build"]')?.content || "";
@@ -380,6 +396,15 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
     if (lost || !sample || typeof sample!=="object")return;
     const row={t:Date.now(),acao:lastAction,cenario:safeScene(sample.cenario),modo:sample.modo==="visita"?"visita":"partida",online:sample.online===true,canvas:String(sample.canvas||"").replace(/[^0-9.,]/g,"").slice(0,42),reduzido:sample.efeitos_reduzidos===true,pressao_gpu:sample.pressao_gpu===true,render_principal_suspenso:sample.render_principal_suspenso===true};
     for(const k of ['memoria_cpu','video','texturas','buffers','fps','p95_ms','max_ms','draw_calls','escala3d','lod','skin','ticks_pendentes'])row[k]=clippedNumber(sample[k]);
+    // Aceitar apenas escalares e vetores numéricos explícitos; nunca copiar objetos ou estado do jogador.
+    for(const k of ['frame','cam_modo','cam_fov','cam_far','jato_fase','jato_alt','jato_rumo','desenho_cpu_pico_ms','fisica_cpu_pico_ms','residencia_cpu_pico_ms']) {
+      const v=clippedNumber(sample[k]);if(v!==null)row[k]=v;
+    }
+    if (sample.cam_jato===true)row.cam_jato=true;
+    for(const k of ['cam_pos','cam_rot','jato_pos']) {
+      const v=sample[k];if(Array.isArray(v)&&v.length===3&&v.every(x=>clippedNumber(x)!==null))row[k]=v.map(clippedNumber);
+    }
+    medirCanvas();row.canvas_realloc=diagCanvas();
     perfRing.push(row);
     if(perfRing.length>3)perfRing.shift();
     persistDiag(diagKey,{build:safeBuild(),samples:perfRing});
@@ -510,6 +535,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
   function contextLost(event,source="webglcontextlost") {
     event?.preventDefault();
     if (lost) return;
+    medirCanvas();
     lost = true;
     window.bhFimPreparacao();
     window.bhContextLost = true;
@@ -517,7 +543,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
     visitaTeste = typeof window.bhModoVisita==="boolean" ? window.bhModoVisita : (!!ultima && ultima.modo==="visita" && !ultima.online);
     try { saved = !visitaTeste && !!window.bhLer?.(); } catch {}
     salaSalva = !visitaTeste && temConviteSalvo();
-    lossDiag={build:safeBuild(),cause:source,t:Date.now(),saved:!!saved,convite:!!salaSalva,acao:lastAction,samples:perfRing};
+    lossDiag={build:safeBuild(),cause:source,t:Date.now(),saved:!!saved,convite:!!salaSalva,acao:lastAction,canvas_realloc:diagCanvas(),samples:perfRing};
     persistDiag(diagLossKey,lossDiag);
     try { window.bhCongelar?.(); } catch {}
     console.info("BH_CONTEXT_LOST", {saved, automatic:false});
@@ -565,13 +591,13 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
   canvas?.addEventListener("webglcontextlost", contextLost, {capture:true, passive:false});
 })();
 </script>
-<script src="index.js?bh-runtime=51f09f2e3ceec575&bh-build=93bdc4768d8e012c"></script>
+<script src="index.js?bh-runtime=51f09f2e3ceec575&bh-build=164a36dfdb75057a"></script>
 		<script>
 window.jogarBH=function(){
 if(window.bhEngineStarting)return;
 window.bhEngineStarting=true;
 document.body.classList.add('em-jogo');
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-93bdc4768d8e012c.pck","experimentalVK":true,"fileSizes":{"bh-93bdc4768d8e012c.pck":144121548,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-164a36dfdb75057a.pck","experimentalVK":true,"fileSizes":{"bh-164a36dfdb75057a.pck":144122780,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
 const GODOT_THREADS_ENABLED = false;
 const canvasBH = document.getElementById("canvas");
 const iosBH = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
