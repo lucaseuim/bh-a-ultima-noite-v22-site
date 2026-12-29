@@ -1,7 +1,7 @@
-name: BH visual C206 smoke de transições 8 pares WebGL QA (sem deploy)
+name: BH visual C206 smoke V5 máscara real 8 pares WebGL QA (sem deploy)
 on:
   push:
-    branches: [dot/qa-visual-c206-transition-smoke-20261229]
+    branches: [dot/qa-visual-c206-v5-mask-smoke-20261229]
 permissions:
   contents: read
 jobs:
@@ -31,7 +31,7 @@ jobs:
           echo '19270b231beaaf38676e2d94d35472cb2469a0731ca44f35803c32c7769f04c9  p1' | sha256sum -c -
           cat p0 p1 > base.pck
           echo '7c1ee7a3036ef0704bd6412680c8360d5561bb96baaf15b1ef7824ef422725ce  qa/visual_map/delta.zip' | sha256sum -c -
-          echo '4cdcfc2bda7dffd0ac7013a7fbeb31515509888299d36581a5409704a62ae68b  qa/visual_map/fixture.zip' | sha256sum -c -
+          echo '71072c67c2ccbd854d5f32b28e7ad520f784fb60878e86dbde722815d3ed820a  qa/visual_map/fixture.zip' | sha256sum -c -
           mkdir site
           for f in index.html index.js motor.bin index.audio.worklet.js index.audio.position.worklet.js perfil.js identidade-aba.js radio.js radio-jatinho.js index.manifest.json rua.png menu-praca-sete.png index.png index.144x144.png index.180x180.png index.512x512.png index.apple-touch-icon.png; do
             curl -fsSL --retry 2 "$u/$f" -o "site/$f"
@@ -94,6 +94,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: visual-c206-transition-smoke-8-pairs
+          name: visual-c206-v5-mask-smoke-8-pairs
           path: visual-summary.json
           retention-days: 1

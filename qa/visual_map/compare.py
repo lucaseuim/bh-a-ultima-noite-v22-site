@@ -17,11 +17,33 @@ def rois(a,route,state):
  if state.get("perspectiva")==3 or state.get("jato_view")==3:
   return [(.22,.24,.42,.68),(.58,.24,.78,.68)]
  return [(.25,.25,.75,.70)]
+def gpu_clear(s):
+ return bool(s) and s.get("saida")==False and s.get("panel")==False and s.get("viewport_disabled")==False and s.get("mask",0)!=0 and s.get("active_mask",0)!=0
+def metadata_ok(rec,route,action):
+ sync=rec.get("sync_action_calls")
+ if not isinstance(sync,list) or not all(isinstance(x.get("sync_call_wall_us"),int) and x["sync_call_wall_us"]>=0 for x in sync):return False
+ if rec.get("sync_action_call_total_us")!=sum(x["sync_call_wall_us"] for x in sync):return False
+ if not (rec.get("route_until_ready_elapsed_us",-1)>=rec.get("route_action_elapsed_us",-1)>=rec["sync_action_call_total_us"]):return False
+ if rec.get("state",{}).get("gpu_ready")!=True or len(rec.get("frame_states",[]))!=2 or not all(s.get("gpu_ready")==True for s in rec["frame_states"]):return False
+ if (route,action) not in {(7,1),(7,5),(8,4)}:return True
+ samples=rec.get("samples",[]);trace=rec.get("gpu_mask_trace",[])
+ indices=[t.get("sample_index") for t in trace]
+ expected=[i for i,s in enumerate(samples) if s.get("gpu_masked")==True]
+ if indices!=expected or len(indices)!=rec.get("gpu_masked_frames") or not all(isinstance(i,int) and 0<=i<len(samples) for i in indices):return False
+ if not all(abs(float(t.get("ms",-1))-float(samples[i]["ms"]))<.001 and isinstance(t.get("before"),dict) and isinstance(t.get("after"),dict) for i,t in zip(indices,trace)):return False
+ return abs(float(rec.get("gpu_masked_ms",-1))-sum(float(t["ms"]) for t in trace))<.01
 def readiness_ok(rec,route,action):
- labels={(7,1):["ap saída preparação","ap entrada"],(7,5):["ap retorno rua"],(8,4):["delegacia retorno rua"]}.get((route,action))
+ labels={(7,1):["ap saída preparação","ap entrada","ap pós-entrada corredor"],(7,5):["ap retorno rua"],(8,4):["delegacia retorno rua"]}.get((route,action))
  if labels is None:return True
  proof=rec.get("transition_proof",[])
- return ([t.get("label") for t in proof]==labels and all(t.get("ready")==True and t.get("ready_frames",0)>=8 and 0<=t.get("camera_distance",99)<=6 and t.get("elapsed_ms",-1)>=0 for t in proof) and rec.get("pose",{}).get("qa_ready_pose")==True and rec.get("pose",{}).get("clip")=="Respirar")
+ pose=rec.get("pose",{})
+ shots=rec.get("frame_states",[])
+ return ([t.get("label") for t in proof]==labels
+   and all(t.get("ready")==True and t.get("ready_frames",0)>=8 and 0<=t.get("camera_distance",99)<=6 and t.get("elapsed_ms",-1)>=0 and gpu_clear(t.get("gpu_after",{})) for t in proof)
+   and rec.get("state",{}).get("gpu_ready")==True and len(shots)==2 and all(s.get("gpu_ready")==True for s in shots)
+   and gpu_clear(rec.get("gpu_end",{})) and rec.get("gpu_masked_frames")==len(rec.get("gpu_mask_trace",[]))
+   and rec.get("actual_ready_pose")==True and pose.get("qa_ready_pose")==True
+   and bool(pose.get("clip")) and pose["clip"]==rec.get("actual_ready_pose_clip"))
 def camera_match(a,b):
  sa=a.get("state",{});sb=b.get("state",{})
  if not sa or not sb:return False,"missing state"
@@ -96,8 +118,8 @@ for profile,pid in profiles.items():
   a=A.get(id,{"status":"NOT_TESTED","reason":"missing baseline"})
   b=B.get(id,{"status":"NOT_TESTED","reason":"missing candidate"})
   x={"id":id,"route":route,"action":action,"profile":pid,"base_status":a.get("status"),"candidate_status":b.get("status"),"measured_pair":False,"status":"NOT_TESTED","reason":[]}
-  if a.get("status")=="PASS" and b.get("status")=="PASS" and (not readiness_ok(a,route,action) or not readiness_ok(b,route,action)):
-   x["status"]="FAIL";x["reason"]=["transition readiness proof missing/incomplete"]
+  if a.get("status")=="PASS" and b.get("status")=="PASS" and (not readiness_ok(a,route,action) or not readiness_ok(b,route,action) or not metadata_ok(a,route,action) or not metadata_ok(b,route,action)):
+   x["status"]="FAIL";x["reason"]=["transition/real GPU mask, aligned trace or action-call probe proof missing/incomplete"]
   elif a.get("status")!="PASS" or b.get("status")!="PASS":
    x["status"]="FAIL" if "FAIL" in [a.get("status"),b.get("status")] else "NOT_TESTED"
    x["reason"]=[a.get("reason"),b.get("reason")]
