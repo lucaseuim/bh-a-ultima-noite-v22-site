@@ -1,11 +1,11 @@
 const {chromium}=require("playwright");
 const fs=require("fs"),path=require("path");
-const route=Number(process.env.ROUTE||1), output="out";
+const route=Number(process.env.ROUTE||1), output="out", smoke=process.env.SMOKE==="1";
 fs.mkdirSync(output,{recursive:true});
 const pad=n=>String(n).padStart(2,"0");
 const ids=p=>Array.from({length:5},(_,i)=>"R"+pad(route)+"-A"+pad(i+1)+"-"+(p===652?"KING":"DAVI"));
 async function session(variant,profile){
- const expected=ids(profile), dir=path.join(output,variant,profile===652?"KING":"DAVI");
+ const expected=smoke?ids(profile).slice(0,1):ids(profile), dir=path.join(output,variant,profile===652?"KING":"DAVI");
  fs.mkdirSync(dir,{recursive:true});
  const b=await chromium.launch({executablePath:process.env.CHROME,args:["--no-sandbox","--use-angle=swiftshader","--enable-unsafe-swiftshader","--disable-dev-shm-usage"]});
  const ctx=await b.newContext({viewport:{width:896,height:414},deviceScaleFactor:2,hasTouch:true,isMobile:true,userAgent:"Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1",serviceWorkers:"block"});
@@ -58,14 +58,14 @@ async function session(variant,profile){
    await cmd(id+"-capture-3");s=await check("shot",id,60000,3);results[id].frame_states.push(s.state);results[id].shots.push(await shot(id,3));
    console.log("CASE",variant,id,x.status,JSON.stringify(x.metrics),results[id].shots.every(q=>q.ok)?"VISIBLE":"OBSCURED");
    fs.writeFileSync(path.join(dir,"partial.json"),JSON.stringify({results,errors},null,2));
-   await cmd(id+"-next");
+   if(!smoke)await cmd(id+"-next");
   }
-  done=await check("done",null,120000);
+  if(!smoke){done=await check("done",null,120000);
   const final=Object.fromEntries(done.results.map(x=>[x.id,x]));
   for(const id of expected){
    if(!final[id])throw Error("missing final "+id);
    results[id]={...results[id],...final[id],shots:results[id].shots,frame_states:results[id].frame_states};
-  }
+  }}
  } catch(e){
   failure=e.message;console.log("SESSION_FAILED",variant,profile,current,failure.slice(0,600));
   try{const v=await getState();if(v.loss)errors.push({case:current,text:"contextlost "+v.loss});}catch(_){}
@@ -83,6 +83,6 @@ async function session(variant,profile){
  }
 }
 (async()=>{
- const order=route%2?[["base",0],["candidate",0],["candidate",652],["base",652]]:[["candidate",0],["base",0],["base",652],["candidate",652]];
+ const order=smoke?[["base",0],["candidate",0]]:route%2?[["base",0],["candidate",0],["candidate",652],["base",652]]:[["candidate",0],["base",0],["base",652],["candidate",652]];
  for(const [v,p] of order)await session(v,p);
 })().catch(e=>{console.error(e.stack);process.exitCode=1});
