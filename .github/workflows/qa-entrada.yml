@@ -1,0 +1,32 @@
+name: Preparar entrada e câmera
+on:
+  push:
+    branches: ['codex/entrada-2912']
+permissions:
+  contents: write
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /qa-entrada/
+            /.github/bh-v4/
+            /.github/workflows/pages.yml
+            /dist/*
+            !/dist/bh-*.pck*
+            /dist/bh-93b7d2dcc1b2f7b8.pck*
+      - run: |
+          set -eu
+          test "$(git rev-parse HEAD^)" = "105fbc6db1d075a082dbad6799bcc40bf54d5d46"
+          cp -r qa-entrada "$RUNNER_TEMP/entrada"
+          git checkout -b release/entrada-2912 HEAD^
+          (cd "$RUNNER_TEMP/entrada" && python stage.py "$GITHUB_WORKSPACE")
+          git add .github/bh-v4/baseline.json dist/index.html dist/index.js dist/index.service.worker.js
+          git add --sparse -f dist/bh-2db514fdea547ccf.pck*
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Otimizar montagem da cidade e corrigir carro, drone e nitidez"
+          git push origin HEAD:refs/heads/release/entrada-2912
