@@ -1,0 +1,42 @@
+name: BH QA estágio diagnóstico (sem promoção)
+on:
+  push:
+    branches: [dot/qa-stage-diag-prep-20261229]
+permissions:
+  contents: read
+jobs:
+  stage:
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /qa/diag-stage/
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 48f39d4a004df23b8982affbd3607d2d1be832c1
+          path: candidate
+          fetch-depth: 1
+      - name: Reconstituir somente pacote diagnóstico e auditar
+        run: |
+          set -euo pipefail
+          test "$(git -C candidate rev-parse HEAD)" = "48f39d4a004df23b8982affbd3607d2d1be832c1"
+          test "$(git -C candidate ls-remote --heads origin refs/heads/main | cut -f1)" = "48f39d4a004df23b8982affbd3607d2d1be832c1"
+          test "$(git -C candidate ls-remote --heads origin refs/heads/dot/qa-stage-diag-jato-20261229 | cut -f1)" = "48f39d4a004df23b8982affbd3607d2d1be832c1"
+          echo 'e619c8a932eb0c4c5e33c7e81c27210f11e514396e1cca49075086e10879dcec  qa/diag-stage/compiled_delta.zip' | sha256sum -c -
+          PYTHONPATH="$PWD/qa/diag-stage" python3 qa/diag-stage/stage.py candidate
+          cd candidate
+          GITHUB_EVENT_NAME=push python3 -I .github/bh-v4/audit.py
+          git add .github/bh-v4/baseline.json dist/bh-164a36dfdb75057a.pck dist/bh-164a36dfdb75057a.pck.part1 dist/bh-164a36dfdb75057a.pck.parts.json dist/index.html dist/index.js dist/index.service.worker.js
+          test "$(git diff --cached --name-only | wc -l)" = 7
+          git diff --cached --name-only
+          git -c user.name='BH QA' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "BH: diagnóstico local de contexto WebGL, candidato sem promoção"
+          test "$(git rev-parse HEAD^)" = "48f39d4a004df23b8982affbd3607d2d1be832c1"
+          test "$(git ls-remote --heads origin refs/heads/main | cut -f1)" = "48f39d4a004df23b8982affbd3607d2d1be832c1"
+          git push origin HEAD:refs/heads/dot/qa-stage-diag-jato-20261229
+          git rev-parse HEAD
