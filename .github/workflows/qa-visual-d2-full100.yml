@@ -1,7 +1,7 @@
-name: BH visual D2 resolução final dois HOLD ABBA e BAAB (sem deploy)
+name: BH visual D2 matriz final 100 pares WebGL QA (sem deploy)
 on:
   push:
-    branches: [dot/qa-visual-d2-hold-resolution-20261229]
+    branches: [dot/qa-visual-d2-full100-20261229]
 permissions:
   contents: read
 jobs:
@@ -10,13 +10,9 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 10
       matrix:
-        include:
-          - {route: 6, profile: 652, block: ABBA}
-          - {route: 6, profile: 652, block: BAAB}
-          - {route: 8, profile: 0, block: ABBA}
-          - {route: 8, profile: 0, block: BAAB}
+        route: [1,2,3,4,5,6,7,8,9,10]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -44,8 +40,6 @@ jobs:
       - name: WebGL real pareado por região
         env:
           ROUTE: ${{ matrix.route }}
-          PROFILE: ${{ matrix.profile }}
-          BLOCK: ${{ matrix.block }}
         run: |
           set -euo pipefail
           python3 -m http.server 8778 --bind 127.0.0.1 --directory "$PWD" >/tmp/bh-visual-http.log 2>&1 &
@@ -57,28 +51,23 @@ jobs:
         if: always()
         env:
           ROUTE: ${{ matrix.route }}
-          PROFILE: ${{ matrix.profile }}
-          BLOCK: ${{ matrix.block }}
         run: |
           cd qa/visual_map
           python3 -m pip install --quiet numpy pillow
-          REP=1 python3 compare.py "$ROUTE"
-          REP=2 python3 compare.py "$ROUTE"
-          python3 repeat.py "$ROUTE" "$PROFILE"
+          python3 compare.py "$ROUTE"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: visual-pairs-data-${{ matrix.route }}-${{ matrix.profile }}-${{ matrix.block }}
+          name: visual-pairs-data-${{ matrix.route }}
           path: |
-            qa/visual_map/out/group-summary.json
-            qa/visual_map/out/rep*/summary.json
-            qa/visual_map/out/rep*/records.json
+            qa/visual_map/out/summary.json
+            qa/visual_map/out/records.json
             qa/visual_map/browser.log
           retention-days: 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: visual-pairs-images-${{ matrix.route }}-${{ matrix.profile }}-${{ matrix.block }}
+          name: visual-pairs-images-${{ matrix.route }}
           path: qa/visual_map/out/**/*.webp
           compression-level: 0
           retention-days: 1
@@ -100,11 +89,11 @@ jobs:
           pattern: visual-pairs-data-*
           path: route-results
           merge-multiple: false
-      - name: Agregar 2 IDs e 8 pares repetidos, preservar HOLD histórico
+      - name: Agregar exatamente 100 pares, sem contar frames
         run: python3 qa/visual_map/aggregate.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: visual-d2-resolution-2ids-8pairs
+          name: visual-d2-final-100-pairs
           path: visual-summary.json
           retention-days: 1
