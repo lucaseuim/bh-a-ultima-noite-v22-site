@@ -1,0 +1,67 @@
+name: BH stage King carro V2 sem publicação
+on:
+  push:
+    branches: [dot/qa-stage-king-carro-20261229]
+permissions:
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /qa/car_qa/
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: b8e14a4c3aeb27a328aac8c3ba08b63e69e9f621
+          path: candidate
+          fetch-depth: 1
+      - name: Reconstruir pacote e validar contrato V4, sem publicar
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'c24ef1747f84edcf6e59fb47b371a64dfbf5f059c6d36a4c97147a0ef8439f12  qa/car_qa/fixture.zip'|sha256sum -c -
+          PYTHONPATH="$PWD/qa/car_qa" python3 qa/car_qa/stage_king.py candidate
+          cd candidate
+          GITHUB_EVENT_NAME=push python3 -I .github/bh-v4/audit.py
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/bh-v4/baseline.json .github/workflows/pages.yml dist/bh-68964e6d46d9fdc6.pck dist/bh-68964e6d46d9fdc6.pck.part1 dist/bh-68964e6d46d9fdc6.pck.parts.json dist/index.html dist/index.js dist/index.service.worker.js
+          test "$(git diff --cached --name-only | wc -l)" -eq 8
+          git commit -m "King carro V2: candidata testável, preserva login12 e rollback b4e4"
+          git push origin HEAD:refs/heads/dot/release-king-carro-v2-20261229
+          git rev-parse HEAD
+  profile:
+    needs: stage
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: dot/release-king-carro-v2-20261229
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /dist/index.html
+            /dist/perfil.js
+            /dist/index.service.worker.js
+            /.github/bh-v4/
+            /.github/workflows/pages.yml
+      - name: Contrato original login12 no candidato
+        env:
+          BH_BROWSER: ${{ matrix.browser }}
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/bh-login-qa" --no-audit --no-fund playwright@1.62.1
+          node "$RUNNER_TEMP/bh-login-qa/node_modules/playwright/cli.js" install --with-deps "$BH_BROWSER"
+          NODE_PATH="$RUNNER_TEMP/bh-login-qa/node_modules" node .github/bh-v4/profile-contract.cjs "$BH_BROWSER"
