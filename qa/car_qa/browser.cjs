@@ -18,7 +18,7 @@ const fs=require("fs");
  await check("boot",150000);await cmd("visit");
  const ready=await check("ready",420000);await cmd("go");
  const mid=await check("photo",420000);let pr=await photo("drive-"+variant+".png");await cmd("resume");
- let prep=null;if(detached){prep=await check("prep",420000);if(!prep.v.label.startsWith("Preparando para desembarcar") || !prep.v.frame_rendered_before_decode)throw Error("feedback");await photo("prep-"+variant+".png");}
+ let prep=null;if(detached){prep=await check("prep",420000);if(!prep.v.label.startsWith("Preparando para desembarcar") || !prep.v.frame_rendered_before_decode)throw Error("feedback");const png=await p.evaluate(()=>window.qaPrepImage);if(typeof png!=="string"||png.length<1000)throw Error("missing rendered feedback capture");fs.writeFileSync("prep-rendered-"+variant+".png",Buffer.from(png,"base64"));await photo("prep-"+variant+".png");}
  const done=await check("done",600000);let pr2=await photo("exit-"+variant+".png");
  if(done.v.drive!==0||done.v.body_visible!==true||done.v.surface_count!==8||done.v.samples.some(x=>x.video<=0||x.textures<=0||x.draws<=0)||(detached&&!done.v.restore.frame_rendered_before_decode)||errors.length)throw Error("gate "+JSON.stringify({done:done.v,errors}));
  const result={variant,ready,mid,prep,done,pr,pr2};fs.writeFileSync("result-"+variant+".json",JSON.stringify(result,null,2));console.log("CAR_RESULT",JSON.stringify(result));

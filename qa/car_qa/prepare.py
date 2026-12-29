@@ -17,7 +17,7 @@ for variant in ("base","candidate"):
  v=dict(d)
  if variant=="candidate":
   v["noite.gdc"]=(z.read("noite.gdc"),0)
-  assert hashlib.sha256(v["noite.gdc"][0]).hexdigest()=="03d1569f8528863f8c2edbb7dfd38069369fbe945b1fac1e8087df2ff5065d57"
+  assert hashlib.sha256(v["noite.gdc"][0]).hexdigest()=="b53a727506fd328e4528520e62ce5dcf611a7efcb7d7173c6afa3e8c1abc8b6c"
  assert {k for k in orig if v[k]!=orig[k]}==({"Noite.tscn.remap","noite.gdc"} if variant=="candidate" else {"Noite.tscn.remap"})
  size,digest=pack(h,v,p/"check.pck")
  assert read(p/"check.pck")[1]==v
