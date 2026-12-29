@@ -4,7 +4,7 @@
 // Incrementing CACHE_VERSION will kick off the install event and force
 // previously cached resources to be updated from the network.
 /** @type {string} */
-const CACHE_VERSION = 'bh-e607a335344af5ad-shelle607a335344af5ad';
+const CACHE_VERSION = 'bh-bbeeb2f9d7cfea17-shellbbeeb2f9d7cfea17';
 /** @type {string} */
 const CACHE_PREFIX = 'BH — A Última No-sw-cache-';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
@@ -14,10 +14,10 @@ const OFFLINE_URL = 'index.offline.html';
 const ENSURE_CROSSORIGIN_ISOLATION_HEADERS = true;
 // Files that will be cached on load.
 /** @type {string[]} */
-const CACHED_FILES = ["index.manifest.json","index.png","index.144x144.png","index.180x180.png","index.512x512.png","index.apple-touch-icon.png","radio.js","radio-jatinho.js?v=5f55c367a5cd92ec","identidade-aba.js?v=449196041aa1bc57","perfil.js?v=login11&bh-profile=67fc179b5b19a5e0","rua.png","menu-praca-sete.png","index.html","index.js?bh-runtime=51f09f2e3ceec575&bh-build=e607a335344af5ad","index.offline.html","index.icon.png","apple-touch-icon.png","index.audio.worklet.js?bh-runtime=51f09f2e3ceec575","index.audio.position.worklet.js?bh-runtime=51f09f2e3ceec575"];
+const CACHED_FILES = ["index.manifest.json","index.png","index.144x144.png","index.180x180.png","index.512x512.png","index.apple-touch-icon.png","radio.js","radio-jatinho.js?v=5f55c367a5cd92ec","identidade-aba.js?v=449196041aa1bc57","perfil.js?v=login11&bh-profile=67fc179b5b19a5e0","rua.png","menu-praca-sete.png","index.html","index.js?bh-runtime=51f09f2e3ceec575&bh-build=bbeeb2f9d7cfea17","index.offline.html","index.icon.png","apple-touch-icon.png","index.audio.worklet.js?bh-runtime=51f09f2e3ceec575","index.audio.position.worklet.js?bh-runtime=51f09f2e3ceec575"];
 // Files that we might not want the user to preload, and will only be cached on first load.
 /** @type {string[]} */
-const CACHEABLE_FILES = ["motor.bin?bh-runtime=51f09f2e3ceec575","bh-e607a335344af5ad.pck","bh-e607a335344af5ad.pck.part1"];
+const CACHEABLE_FILES = ["motor.bin?bh-runtime=51f09f2e3ceec575","bh-bbeeb2f9d7cfea17.pck","bh-bbeeb2f9d7cfea17.pck.part1"];
 const FULL_CACHE = CACHED_FILES.concat(CACHEABLE_FILES);
 
 self.addEventListener('install', (event) => {
