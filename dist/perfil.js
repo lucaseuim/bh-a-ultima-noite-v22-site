@@ -1,3 +1,129 @@
+/* King device enrollment v1 — opt-in only; private key never leaves IndexedDB.
+   This module does not grant access. A verified owner public-key pin is a separate release. */
+const bhKingDeviceEnrollment=(()=>{
+ const ORIGIN='https://lucaseuim.github.io', PATH='/bh-a-ultima-noite-v22-site/', PERFIL='p:lucas'
+ const DB='bh-king-dispositivo-v1', STORE='chaves', VERSION=1
+ const NONCE=/^[0-9a-f]{64}$/
+ const bytes=x=>new Uint8Array(x)
+ const b64=x=>{let s='';for(const n of bytes(x))s+=String.fromCharCode(n);return btoa(s)}
+ const hex=x=>[...bytes(x)].map(n=>n.toString(16).padStart(2,'0')).join('')
+ const texto=new TextEncoder()
+ const origemOk=()=>location.origin===ORIGIN&&(location.pathname===PATH||location.pathname===PATH+'index.html')
+ const perfilOk=()=>window.bhPerfilAutenticado===PERFIL&&window.bhPerfil===PERFIL
+ function challenge(){
+  if(!location.hash.startsWith('#king-enroll='))return null
+  const c=location.hash.slice('#king-enroll='.length)
+  return NONCE.test(c)?c:''
+ }
+ function permitido(c,existente){
+  return origemOk()&&perfilOk()&&existente===true&&NONCE.test(c)&&globalThis.isSecureContext===true&&!!globalThis.crypto?.subtle&&!!globalThis.indexedDB
+ }
+ function db(){
+  return new Promise((resolve,reject)=>{
+   let terminado=false
+   const req=indexedDB.open(DB,VERSION)
+   const timer=setTimeout(()=>{if(!terminado){terminado=true;reject(new Error('Armazenamento indisponível. Não apague seus dados.'))}},8000)
+   const falhar=()=>{if(!terminado){terminado=true;clearTimeout(timer);reject(new Error('Armazenamento da King indisponível.'))}}
+   req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(STORE))req.result.createObjectStore(STORE)}
+   req.onblocked=()=>falhar()
+   req.onerror=()=>falhar()
+   req.onsuccess=()=>{if(terminado){req.result.close();return}terminado=true;clearTimeout(timer);req.result.onversionchange=()=>req.result.close();resolve(req.result)}
+  })
+ }
+ function operar(banco,modo,operacao){
+  return new Promise((resolve,reject)=>{
+   let v,erro
+   const tx=banco.transaction(STORE,modo)
+   const req=operacao(tx.objectStore(STORE))
+   req.onsuccess=()=>{v=req.result}
+   req.onerror=()=>{erro=req.error}
+   tx.oncomplete=()=>resolve(v)
+   tx.onabort=()=>reject(erro||tx.error||new Error('Cadastro não concluído.'))
+   tx.onerror=()=>{}
+  })
+ }
+ function validaPar(par){
+  const p=par?.privada,u=par?.publica
+  return par?.perfil===PERFIL&&p?.type==='private'&&p.extractable===false&&p.algorithm?.name==='RSASSA-PKCS1-v1_5'&&p.algorithm?.modulusLength===2048&&p.algorithm?.hash?.name==='SHA-256'&&p.usages?.length===1&&p.usages[0]==='sign'&&u?.type==='public'&&u.extractable===true&&u.algorithm?.name==='RSASSA-PKCS1-v1_5'&&u.algorithm?.modulusLength===2048&&u.algorithm?.hash?.name==='SHA-256'&&u.usages?.length===1&&u.usages[0]==='verify'
+ }
+ async function obterPar(){
+  const banco=await db()
+  try{
+   let par=await operar(banco,'readonly',s=>s.get(PERFIL))
+   if(par===undefined){
+    const chaves=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},false,['sign','verify'])
+    const candidato={perfil:PERFIL,privada:chaves.privateKey,publica:chaves.publicKey}
+    if(!validaPar(candidato))throw Error('O navegador não oferece chave privada não extraível.')
+    try{await operar(banco,'readwrite',s=>s.add(candidato,PERFIL))}
+    catch(e){if(e?.name!=='ConstraintError')throw e}
+    par=await operar(banco,'readonly',s=>s.get(PERFIL))
+   }
+   if(!validaPar(par))throw Error('A chave local precisa de revisão. Não apague os dados nem crie outro perfil.')
+   return par
+  }finally{banco.close()}
+ }
+ async function prova(c,existente){
+  if(!permitido(c,existente))throw Error('Abra o endereço oficial, entre no perfil existente Lucas e use o desafio válido.')
+  const par=await obterPar()
+  if(!permitido(c,existente))throw Error('Sessão não disponível.')
+  const spki=bytes(await crypto.subtle.exportKey('spki',par.publica))
+  const fingerprint=hex(await crypto.subtle.digest('SHA-256',spki))
+  const mensagem='BH-KING-ENROLL-v1\n'+ORIGIN+'\n'+PERFIL+'\n'+c+'\n'+fingerprint
+  const assinatura=bytes(await crypto.subtle.sign('RSASSA-PKCS1-v1_5',par.privada,texto.encode(mensagem)))
+  if(assinatura.length!==256||!(await crypto.subtle.verify('RSASSA-PKCS1-v1_5',par.publica,assinatura,texto.encode(mensagem))))throw Error('O par local não passou na verificação. Não apague seus dados.')
+  return {version:1,purpose:'king-device-enroll',origin:ORIGIN,profile:PERFIL,challenge:c,fingerprint,publicKeySpki:b64(spki),signature:b64(assinatura)}
+ }
+ function mostrar(f,msg,c,existente){
+  // Chamada somente depois do login do perfil existente; remover senha da UI.
+  f.reset()
+  const box=document.createElement('section')
+  box.id='king-enrollment';box.setAttribute('aria-label','Cadastro seguro de dispositivo King')
+  box.style.cssText='max-width:560px;margin:16px auto;padding:18px;border:1px solid #688e9e;border-radius:15px;background:#15232e;color:#fff;font:15px system-ui;display:grid;gap:12px;'
+  const titulo=document.createElement('h2');titulo.textContent='Cadastro seguro da King'
+  const status=document.createElement('p');status.setAttribute('role','status')
+  const info=document.createElement('p');info.textContent='A chave privada fica neste aparelho. Você compartilhará apenas a chave pública e uma prova assinada. Este cadastro não ativa a King nem altera seu perfil.'
+  const gerar=document.createElement('button');gerar.type='button';gerar.textContent='Gerar prova neste aparelho'
+  const saida=document.createElement('textarea');saida.rows=7;saida.readOnly=true;saida.hidden=true;saida.setAttribute('aria-label','Prova pública para copiar')
+  const copiar=document.createElement('button');copiar.type='button';copiar.textContent='Copiar prova pública';copiar.hidden=true
+  const voltar=document.createElement('button');voltar.type='button';voltar.textContent='Voltar ao jogo sem alterar perfil'
+  box.append(titulo,info,status,gerar,saida,copiar,voltar)
+  f.hidden=true;f.style.display='none';f.insertAdjacentElement('afterend',box)
+  if(!permitido(c,existente)){
+   gerar.disabled=true;status.textContent='Cadastro bloqueado: use o endereço oficial e o perfil Lucas que já existe neste aparelho. Não crie perfil nem apague dados.'
+  }else status.textContent='Pronto para gerar ou reutilizar a chave deste aparelho.'
+  gerar.onclick=async()=>{
+   gerar.disabled=true;saida.value='';saida.hidden=true;copiar.hidden=true
+   status.textContent='Preparando a prova local…'
+   try{const p=await prova(c,existente);saida.value=JSON.stringify(p);saida.hidden=false;copiar.hidden=false;status.textContent='Fingerprint público: '+p.fingerprint+'. Copie a prova para a conversa privada autorizada; não envie sua senha.'}
+   catch(e){status.textContent=e?.message||'Não foi possível criar a prova. Seus dados foram mantidos.';gerar.disabled=false}
+  }
+  copiar.onclick=async()=>{
+   if(!saida.value)return
+   try{await navigator.clipboard.writeText(saida.value);status.textContent='Prova pública copiada. Envie-a na conversa privada.'}
+   catch{saida.focus();saida.select();status.textContent='Selecione e copie a prova pública acima.'}
+  }
+  voltar.onclick=()=>{history.replaceState(null,'',location.pathname+location.search);location.reload()}
+  return true
+ }
+ // Future Godot bridge: never generates a new key, only signs a separated
+ // challenge with a previously enrolled local key. Godot must verify a pin;
+ // this routine itself grants no ownership.
+ async function provaRuntime(ambito,nonce,esperado){
+  if(!origemOk()||!perfilOk()||globalThis.isSecureContext!==true||!['local','sala'].includes(ambito)||!/^[0-9a-f]{32}$/.test(nonce)||!/^[0-9a-f]{64}$/.test(esperado))throw Error('Desafio inválido.')
+  const banco=await db();let par
+  try{par=await operar(banco,'readonly',s=>s.get(PERFIL))}finally{banco.close()}
+  if(!validaPar(par))throw Error('Nenhuma chave deste dispositivo.')
+  const spki=bytes(await crypto.subtle.exportKey('spki',par.publica))
+  const fpr=hex(await crypto.subtle.digest('SHA-256',spki))
+  if(fpr!==esperado||!perfilOk())throw Error('Dispositivo não corresponde à chave registrada.')
+  const msg='BH-KING-'+ambito.toUpperCase()+'-v1\n'+nonce+'\n'+fpr
+  const sig=bytes(await crypto.subtle.sign('RSASSA-PKCS1-v1_5',par.privada,texto.encode(msg)))
+  if(sig.length!==256||!(await crypto.subtle.verify('RSASSA-PKCS1-v1_5',par.publica,sig,texto.encode(msg))))throw Error('Prova local inválida.')
+  return b64(sig)
+ }
+ return Object.freeze({challenge,mostrar,prova,provaRuntime})
+})()
+
 const enc=new TextEncoder()
 const bytes=n=>crypto.getRandomValues(new Uint8Array(n))
 const AVISO_CRIPTO='Não foi possível verificar a senha neste navegador. Abra o jogo no endereço HTTPS oficial, feche outras abas e tente novamente. Não apague os dados do atalho.'
@@ -529,6 +655,11 @@ function iniciarPerfil(){
  let perfilAutenticado=null
  Object.defineProperty(window,'bhPerfilAutenticado',{get:()=>perfilAutenticado,configurable:false})
  Object.defineProperty(window,'bhPerfil',{get:()=>perfilAutenticado||'guest',set:()=>{},configurable:false})
+ const kingSolicitado=bhKingDeviceEnrollment.challenge()!==null
+ if(kingSolicitado){
+  f.troca.hidden=true;f.visita.hidden=true
+  msg.textContent='Cadastro King: entre no perfil Lucas já existente. Não crie outro perfil.'
+ }
  let anterior=''
  try{anterior=localStorage.getItem('bh:ultimo-perfil')||''}catch{}
  let editou=false
@@ -591,6 +722,7 @@ function iniciarPerfil(){
   document.addEventListener('visibilitychange',()=>{if(document.hidden)ocultar()})
  }
  f.troca.onclick=()=>{
+  if(kingSolicitado){msg.textContent='Use o perfil Lucas já existente.';return}
   if(ocupado)return
   ocultar()
   novo=!novo
@@ -605,6 +737,11 @@ function iniciarPerfil(){
   // usa somente o nome. Não abra a partida enquanto essa identidade é ambígua.
   if(conta.conflitoIdentidade)throw Error(AVISO_CONFLITO_PERFIL+' A partida não foi iniciada para não misturar salvamentos.')
   perfilAutenticado=nome?'p:'+nome.trim().toLowerCase():'guest'
+  const kingDesafio=bhKingDeviceEnrollment.challenge()
+  if(kingDesafio!==null){
+   bhKingDeviceEnrollment.mostrar(f,msg,kingDesafio,!novo&&!!nome)
+   return
+  }
   if(window.bhPerfil==='p:lucas'){
    try{if(localStorage.getItem('bh:modelo:p:lucas')===null)localStorage.setItem('bh:modelo:p:lucas','625')}catch{}
   }
@@ -635,6 +772,7 @@ function iniciarPerfil(){
  f.visita.onclick=()=>{if(!ocupado)iniciar({xp:0,salvar:async()=>{}})}
  f.onsubmit=async e=>{
   e.preventDefault()
+  if(kingSolicitado&&novo){msg.textContent='Não crie outro perfil; use o original.';return}
   if(ocupado)return
   ocupado=true
   ocultar()
@@ -646,7 +784,7 @@ function iniciarPerfil(){
    if(novo&&senha.length<8)throw Error('Use uma senha de pelo menos 8 caracteres.')
    const conta=await abrir(nome,senha,novo)
    if(conta.conflitoIdentidade)throw Error(AVISO_CONFLITO_PERFIL+' A partida não foi iniciada para não misturar salvamentos.')
-   if(lembrar){
+   if(lembrar&&!kingSolicitado){
     try{
      if(lembrar.checked)await guardarSessaoPerfil(conta,nome)
      else {const r=await revogarSessaoPerfil();if(!r.revogada)alert('Não foi possível encerrar uma sessão lembrada. Não use este navegador em aparelho compartilhado.')}
