@@ -1,7 +1,7 @@
 const {chromium}=require("playwright");
 const fs=require("fs");
 (async()=>{
- const variant=process.argv[2], detached=variant==="partial";
+ const variant=process.argv[2], detached=variant==="candidate";
  const b=await chromium.launch({executablePath:process.env.CHROME,args:["--no-sandbox","--use-angle=swiftshader","--enable-unsafe-swiftshader","--disable-dev-shm-usage"]});
  const ctx=await b.newContext({viewport:{width:896,height:414},deviceScaleFactor:2,hasTouch:true,isMobile:true,userAgent:"Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1",serviceWorkers:"block"});
  const p=await ctx.newPage();p.setDefaultTimeout(60000);
@@ -13,13 +13,14 @@ const fs=require("fs");
  async function photo(name){let pr=await p.evaluate(()=>{let c=document.querySelector("canvas#canvas");if(!c)return{ok:false};let r=c.getBoundingClientRect(),e=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return{ok:e===c&&r.width>=500&&r.height>=250,w:r.width,h:r.height,center:e?.tagName}});console.log("CANVAS_PROOF",JSON.stringify(pr));if(!pr.ok)throw Error("canvas obscured");await p.screenshot({path:name,timeout:60000});return pr}
  try{
  await p.addInitScript(d=>{window.qaDetach=d;window.qaLoss=0;document.addEventListener("webglcontextlost",()=>window.qaLoss++,true)},detached);
- await p.goto("http://127.0.0.1:8778/site/",{timeout:60000});
+ await p.goto("http://127.0.0.1:8778/site-"+variant+"/",{timeout:60000});
  await p.getByRole("button",{name:/jogar como convidado/i}).click();
  await check("boot",150000);await cmd("visit");
  const ready=await check("ready",420000);await cmd("go");
  const mid=await check("photo",420000);let pr=await photo("drive-"+variant+".png");await cmd("resume");
+ let prep=null;if(detached){prep=await check("prep",420000);if(!prep.v.label.startsWith("Preparando para desembarcar"))throw Error("feedback");await photo("prep-"+variant+".png");await cmd("resume_exit");}
  const done=await check("done",600000);let pr2=await photo("exit-"+variant+".png");
  if(done.v.drive!==0||done.v.body_visible!==true||done.v.surface_count!==8||done.v.samples.some(x=>x.video<=0||x.textures<=0||x.draws<=0)||errors.length)throw Error("gate "+JSON.stringify({done:done.v,errors}));
- const result={variant,ready,mid,done,pr,pr2};fs.writeFileSync("result-"+variant+".json",JSON.stringify(result,null,2));console.log("CAR_RESULT",JSON.stringify(result));
+ const result={variant,ready,mid,prep,done,pr,pr2};fs.writeFileSync("result-"+variant+".json",JSON.stringify(result,null,2));console.log("CAR_RESULT",JSON.stringify(result));
  }finally{await b.close()}
 })().catch(e=>{console.error(e.message);process.exitCode=1});
