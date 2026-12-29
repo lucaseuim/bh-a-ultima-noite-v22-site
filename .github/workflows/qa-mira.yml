@@ -1,0 +1,24 @@
+name: Preparar mira e disparos
+on:
+  push:
+    branches: ['codex/mira-2912']
+permissions:
+  contents: write
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+      - run: |
+          set -eu
+          test "$(git rev-parse HEAD^)" = "2d812164ffb73db8a689598f476378451398ba10"
+          cp -r qa-mira "$RUNNER_TEMP/mira"
+          git checkout -b release/mira-2912 HEAD^
+          (cd "$RUNNER_TEMP/mira" && python stage.py "$GITHUB_WORKSPACE")
+          git add .github/bh-v4/baseline.json dist/index.html dist/index.js dist/index.service.worker.js
+          git add -f dist/bh-93b7d2dcc1b2f7b8.pck*
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Alinhar postura, arma e tiro contra bots"
+          git push origin HEAD:refs/heads/release/mira-2912
