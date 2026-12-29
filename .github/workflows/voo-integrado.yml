@@ -1,0 +1,77 @@
+name: Resposta do manche e alcance da câmera
+on:
+  push:
+    branches: [codex/resposta-voo-29a]
+permissions:
+  contents: write
+jobs:
+  integrar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/voo/
+            /.github/bh-v4/
+            /dist/*
+            !/dist/*.pck*
+            /dist/bh-e607a335344af5ad.pck*
+      - name: Compilar e conferir
+        run: |
+          set -euo pipefail
+          cd .github/voo
+          curl -fsSL --retry 2 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o /tmp/g.zip
+          unzip -q /tmp/g.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot
+          chmod +x godot
+          ./godot --headless --path src --editor --import
+          ./godot --headless --path src --export-pack Web "$PWD/delta.pck"
+          timeout 40 ./godot --headless --path src -s res://integrado.gd >qa.log 2>&1 || { tail -40 qa.log; exit 1; }
+          grep '332 checks 0 falhas' qa.log
+          unzip -q input.zip packlib.py visual_fixture.pck visual_pack.py
+          timeout 20 ./godot --headless --path src -s res://resposta.gd >>qa.log 2>&1
+          python build.py
+          ! grep "SCRIPT ERROR" qa.log
+      - name: Capturas
+        run: |
+          set -euo pipefail
+          cd .github/voo
+          mkdir visual
+          export MINEIRAO_CAPTURE="$PWD/visual/" LIBGL_ALWAYS_SOFTWARE=1
+          timeout 390 xvfb-run -a -s "-screen 0 1024x640x24" ./godot --rendering-method gl_compatibility --main-pack visual.pck --script res://qa_reparo.gd >visual/log.txt 2>&1 || { tail -40 visual/log.txt; exit 1; }
+          grep RESULTADO visual/log.txt
+          unset MINEIRAO_CAPTURE
+          timeout 245 ./godot --headless --main-pack visual.pck --script res://qa_rota.gd > visual/rota.txt 2>&1 || { tail -20 visual/rota.txt; exit 1; }
+          grep MINEIRAO_RESULT visual/rota.txt
+          grep RESULTADO visual/log.txt
+          test -f visual/antes.png && test -f visual/depois.png
+          ! grep 'SCRIPT ERROR' visual/log.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: voo-integrado
+          path: |
+            .github/voo/visual
+            .github/voo/qa.log
+            .github/voo/resumo.txt
+          retention-days: 1
+      - name: Preparar candidato separado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          test "$(git rev-parse HEAD^)" = "72f8e04bc217f9f1ce29574214ba8b54105a0880"
+          git add -f --sparse .github/bh-v4/baseline.json dist/index.{html,js,service.worker.js} $(cat .github/voo/files.txt)
+          git rm -rf --cached --sparse .github/voo
+          git rm --cached --sparse .github/workflows/voo-integrado.yml
+          tree=$(git write-tree)
+          commit=$(git commit-tree "$tree" -p HEAD^ -m "BH: resposta do manche em baixa taxa de quadros e alcance móvel")
+          git diff --stat HEAD^ "$commit"
+          gh auth setup-git
+          git push origin "$commit:refs/heads/codex/final-voo-29a"
