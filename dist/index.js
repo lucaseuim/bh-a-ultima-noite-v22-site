@@ -230,7 +230,7 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
 
     // The raw PCK is split only for GitHub Pages' individual file limit.
     // Fetch each same-origin part in order, stream through existing watchdog.
-    const BH_PACK_PARTS = {"name":"bh-6def939cfdc48897.pck","bytes":144104732,"sha256":"6def939cfdc48897cee46d2a8e77524b4114316cb949ea99cbdd53eef8415d08","parts":[{"name":"bh-6def939cfdc48897.pck","bytes":75497472,"sha256":"871a77715d3c2bf97866630fceb563e9e98501385a925d3f7adf140e4fc905b6"},{"name":"bh-6def939cfdc48897.pck.part1","bytes":68607260,"sha256":"b2ea9c393e93aa07b83e9c58f3b23a26b62e09acb4e7f05128b9063029080278"}]};
+    const BH_PACK_PARTS = {"name":"bh-3f5d56402a9e5f74.pck","bytes":144109884,"sha256":"3f5d56402a9e5f7493df9f9e9222150548f8fd16b1a5ce1489d538e9b1fffb4f","parts":[{"name":"bh-3f5d56402a9e5f74.pck","bytes":75497472,"sha256":"8f81915aaa2b4d0b7ee7fb9dd6de32a2223f057a7218befa00f945f87d1ef93b"},{"name":"bh-3f5d56402a9e5f74.pck.part1","bytes":68612412,"sha256":"18752ac125c8ac5952c435c496a5c0e6de33c8ea1dd7165d30a19b8485587f29"}]};
     function bhSplitSpec(file) {
         const name = BH_PACK_PARTS.name;
         return (file === name || file.endsWith('/' + name)) ? BH_PACK_PARTS : null;
