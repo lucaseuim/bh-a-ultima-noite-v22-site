@@ -1,6 +1,6 @@
 import json,pathlib,sys,statistics
 root=pathlib.Path("route-results")
-expected={f"R{r:02}-A{a:02}-{p}" for r in range(1,11) for a in range(1,6) for p in ["DAVI","KING"]}
+expected={f"R{r:02}-A{a:02}-{p}" for r,actions in {7:[1,5],8:[4],9:[3]}.items() for a in actions for p in ["DAVI","KING"]}
 seen={};dupes=[];routes={}
 for f in root.rglob("summary.json"):
  d=json.loads(f.read_text());routes[d["route"]]=d
@@ -17,4 +17,4 @@ pathlib.Path("visual-summary.json").write_text(json.dumps(r,indent=2))
 print("VISUAL_FINAL",json.dumps({k:v for k,v in r.items() if k!="pairs"}))
 for p in pairs:
  print("VISUAL_PAIR",p["id"],p["status"],"measured",p["measured_pair"],"sharpness",p.get("sharpness_ratio"),"reason",p.get("reason"))
-if counts["PASS"]!=100 or dupes or extra or missing:sys.exit(1)
+if counts["PASS"]!=8 or dupes or extra or missing:sys.exit(1)

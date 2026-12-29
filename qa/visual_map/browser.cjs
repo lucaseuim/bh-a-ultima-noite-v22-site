@@ -3,9 +3,10 @@ const fs=require("fs"),path=require("path");
 const route=Number(process.env.ROUTE||1), output="out";
 fs.mkdirSync(output,{recursive:true});
 const pad=n=>String(n).padStart(2,"0");
-const ids=p=>Array.from({length:5},(_,i)=>"R"+pad(route)+"-A"+pad(i+1)+"-"+(p===652?"KING":"DAVI"));
+const SELECT={7:[1,5],8:[4],9:[3]};const selected=SELECT[route];if(!selected)throw Error("unselected smoke route");
+const ids=p=>selected.map(i=>"R"+pad(route)+"-A"+pad(i)+"-"+(p===652?"KING":"DAVI"));
 async function session(variant,profile){
- const expected=ids(profile), dir=path.join(output,variant,profile===652?"KING":"DAVI");
+ const expected=ids(profile), sequence=Array.from({length:Math.max(...selected)},(_,i)=>"R"+pad(route)+"-A"+pad(i+1)+"-"+(profile===652?"KING":"DAVI")), dir=path.join(output,variant,profile===652?"KING":"DAVI");
  fs.mkdirSync(dir,{recursive:true});
  const b=await chromium.launch({executablePath:process.env.CHROME,args:["--no-sandbox","--use-angle=swiftshader","--enable-unsafe-swiftshader","--disable-dev-shm-usage"]});
  const ctx=await b.newContext({viewport:{width:896,height:414},deviceScaleFactor:2,hasTouch:true,isMobile:true,userAgent:"Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1",serviceWorkers:"block"});
@@ -53,10 +54,16 @@ async function session(variant,profile){
   await p.goto("http://127.0.0.1:8778/site-"+variant+"/",{timeout:60000});
   await p.getByRole("button",{name:/jogar como convidado/i}).click();
   await check("boot",null,180000);await cmd("visit");
-  for(const id of expected){
+  for(const id of sequence){
    current=id;
    const v=await check("case",id,300000);
-   const x=v.case;results[id]={...x,shots:[],frame_states:[]};
+   const x=v.case;
+   if(!expected.includes(id)){
+    if(x.status!=="PASS"||x.profile!==profile||x.route!==route||x.variant!==variant||errors.some(e=>e.case===id))throw Error("prerequisite failed "+id+" "+x.reason);
+    await cmd(id+"-capture-2");await check("shot",id,60000,2);
+    await cmd(id+"-capture-3");await check("shot",id,60000,3);await renderCheckpoint(id,"setup-only");await cmd(id+"-next");console.log("SETUP_ONLY",variant,id,x.status);continue;
+   }
+   results[id]={...x,shots:[],frame_states:[]};
    if(x.profile!==profile||x.route!==route||x.variant!==variant)throw Error("identity mismatch "+id);
    results[id].shots.push(await shot(id,1));
    await cmd(id+"-capture-2");let s=await check("shot",id,60000,2);results[id].frame_states.push(s.state);results[id].shots.push(await shot(id,2));
@@ -64,8 +71,9 @@ async function session(variant,profile){
    results[id].post_capture_checkpoint=await renderCheckpoint(id,"after-third-photo");
    console.log("CASE",variant,id,x.status,JSON.stringify(x.metrics),results[id].shots.every(q=>q.ok)?"VISIBLE":"OBSCURED");
    fs.writeFileSync(path.join(dir,"partial.json"),JSON.stringify({results,errors},null,2));
-   await cmd(id+"-next");
+   if(id!==sequence[sequence.length-1]||Math.max(...selected)===5)await cmd(id+"-next");
   }
+  if(Math.max(...selected)<5){results[current].terminal_checkpoint=await renderCheckpoint(current,"before-final-result");return;}
   done=await check("done",null,120000);
   results[current].terminal_checkpoint=await renderCheckpoint(current,"before-final-result");
   const final=Object.fromEntries(done.results.map(x=>[x.id,x]));

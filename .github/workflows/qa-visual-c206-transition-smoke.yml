@@ -1,7 +1,7 @@
-name: BH visual D2 matriz final 100 pares WebGL QA (sem deploy)
+name: BH visual C206 smoke de transições 8 pares WebGL QA (sem deploy)
 on:
   push:
-    branches: [dot/qa-visual-d2-full100-20261229]
+    branches: [dot/qa-visual-c206-transition-smoke-20261229]
 permissions:
   contents: read
 jobs:
@@ -10,9 +10,9 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      max-parallel: 10
+      max-parallel: 3
       matrix:
-        route: [1,2,3,4,5,6,7,8,9,10]
+        route: [7,8,9]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -24,14 +24,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          u=https://raw.githubusercontent.com/lucaseuim/bh-a-ultima-noite-v22-site/a5d12a13b8a533e2ed896652fdea8a9fddb44c68/dist
-          curl -fsSL --retry 2 "$u/bh-b8dcfde9d5f1da85.pck" -o p0
-          curl -fsSL --retry 2 "$u/bh-b8dcfde9d5f1da85.pck.part1" -o p1
-          echo 'c7e80c9e07f4b3f0c6d1be6fe0c2bc8a517980610fb9047d9654d7c97f9c369d  p0' | sha256sum -c -
-          echo '13f57ab89a2cb55ffcab7f19fabdebbc978870354a18736cf8310f727d7179b2  p1' | sha256sum -c -
+          u=https://raw.githubusercontent.com/lucaseuim/bh-a-ultima-noite-v22-site/ecfcd7d96634be42462b17f4e9f587a685f44a7f/dist
+          curl -fsSL --retry 2 "$u/bh-c206ea88c2ae98de.pck" -o p0
+          curl -fsSL --retry 2 "$u/bh-c206ea88c2ae98de.pck.part1" -o p1
+          echo '4ec2b9efa2692e00b702ab69e5ef44c9dcb08fb4d236186acc98be569f7f296f  p0' | sha256sum -c -
+          echo '19270b231beaaf38676e2d94d35472cb2469a0731ca44f35803c32c7769f04c9  p1' | sha256sum -c -
           cat p0 p1 > base.pck
-          echo '004155d971f08f8d723a717f551ab36fa35495e7ab13f120d11ff9ec82c1fc6d  qa/visual_map/delta.zip' | sha256sum -c -
-          echo 'ae8d2d27b37f6718ab74de3e8bc14985f9e7da686d59871a97af48ec0fd8b4c9  qa/visual_map/fixture.zip' | sha256sum -c -
+          echo '7c1ee7a3036ef0704bd6412680c8360d5561bb96baaf15b1ef7824ef422725ce  qa/visual_map/delta.zip' | sha256sum -c -
+          echo '4cdcfc2bda7dffd0ac7013a7fbeb31515509888299d36581a5409704a62ae68b  qa/visual_map/fixture.zip' | sha256sum -c -
           mkdir site
           for f in index.html index.js motor.bin index.audio.worklet.js index.audio.position.worklet.js perfil.js identidade-aba.js radio.js radio-jatinho.js index.manifest.json rua.png menu-praca-sete.png index.png index.144x144.png index.180x180.png index.512x512.png index.apple-touch-icon.png; do
             curl -fsSL --retry 2 "$u/$f" -o "site/$f"
@@ -89,11 +89,11 @@ jobs:
           pattern: visual-pairs-data-*
           path: route-results
           merge-multiple: false
-      - name: Agregar exatamente 100 pares, sem contar frames
+      - name: Agregar exatamente 8 pares de smoke, excluídos da matriz100
         run: python3 qa/visual_map/aggregate.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: visual-d2-final-100-pairs
+          name: visual-c206-transition-smoke-8-pairs
           path: visual-summary.json
           retention-days: 1

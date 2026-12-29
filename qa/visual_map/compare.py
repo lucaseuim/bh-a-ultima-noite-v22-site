@@ -3,6 +3,7 @@ import numpy as np
 from PIL import Image
 route=int(sys.argv[1]);out=pathlib.Path("out");out.mkdir(exist_ok=True)
 profiles={"DAVI":0,"KING":652}
+selected={7:[1,5],8:[4],9:[3]}[route]
 pairs=[];records={}
 def load(v,p):
  f=out/v/p/"result.json"
@@ -16,6 +17,11 @@ def rois(a,route,state):
  if state.get("perspectiva")==3 or state.get("jato_view")==3:
   return [(.22,.24,.42,.68),(.58,.24,.78,.68)]
  return [(.25,.25,.75,.70)]
+def readiness_ok(rec,route,action):
+ labels={(7,1):["ap saída preparação","ap entrada"],(7,5):["ap retorno rua"],(8,4):["delegacia retorno rua"]}.get((route,action))
+ if labels is None:return True
+ proof=rec.get("transition_proof",[])
+ return ([t.get("label") for t in proof]==labels and all(t.get("ready")==True and t.get("ready_frames",0)>=8 and 0<=t.get("camera_distance",99)<=6 and t.get("elapsed_ms",-1)>=0 for t in proof) and rec.get("pose",{}).get("qa_ready_pose")==True and rec.get("pose",{}).get("clip")=="Respirar")
 def camera_match(a,b):
  sa=a.get("state",{});sb=b.get("state",{})
  if not sa or not sb:return False,"missing state"
@@ -85,12 +91,14 @@ def compress(rec):
   if f.exists():f.unlink()
 for profile,pid in profiles.items():
  A=load("base",profile);B=load("candidate",profile)
- for action in range(1,6):
+ for action in selected:
   id=f"R{route:02}-A{action:02}-{profile}"
   a=A.get(id,{"status":"NOT_TESTED","reason":"missing baseline"})
   b=B.get(id,{"status":"NOT_TESTED","reason":"missing candidate"})
   x={"id":id,"route":route,"action":action,"profile":pid,"base_status":a.get("status"),"candidate_status":b.get("status"),"measured_pair":False,"status":"NOT_TESTED","reason":[]}
-  if a.get("status")!="PASS" or b.get("status")!="PASS":
+  if a.get("status")=="PASS" and b.get("status")=="PASS" and (not readiness_ok(a,route,action) or not readiness_ok(b,route,action)):
+   x["status"]="FAIL";x["reason"]=["transition readiness proof missing/incomplete"]
+  elif a.get("status")!="PASS" or b.get("status")!="PASS":
    x["status"]="FAIL" if "FAIL" in [a.get("status"),b.get("status")] else "NOT_TESTED"
    x["reason"]=[a.get("reason"),b.get("reason")]
   else:
@@ -130,7 +138,7 @@ hard=[x for x in valid if x.get("hard_timing_flag")]
 route_timing={"p95_median":float(np.median([x["metrics"]["ratios"]["p95"] for x in valid])) if valid else None,"fps_median":float(np.median([x["metrics"]["ratios"]["fps"] for x in valid])) if valid else None,"hard_flags":len(hard)}
 if len(valid)>=5 and len(hard)>=math.ceil(len(valid)*.5) and (route_timing["p95_median"]>1.10 or route_timing["fps_median"]<.90):
  for x in hard:x["status"]="FAIL";x["reason"].append("sustained route timing >10%")
-summary={"route":route,"expected":10,"measured_pairs":len(valid),"counts":{k:sum(x["status"]==k for x in pairs) for k in ["PASS","FAIL","HOLD","NOT_TESTED"]},"route_timing":route_timing,"pairs":pairs}
+summary={"route":route,"expected":len(selected)*2,"measured_pairs":len(valid),"counts":{k:sum(x["status"]==k for x in pairs) for k in ["PASS","FAIL","HOLD","NOT_TESTED"]},"route_timing":route_timing,"pairs":pairs}
 (out/"summary.json").write_text(json.dumps(summary,indent=2))
 (out/"records.json").write_text(json.dumps(records,indent=2))
 for x in pairs: print("PAIR",x["id"],x["status"],"measured",x["measured_pair"],"sharpness",x.get("sharpness_ratio"),"reason",x["reason"])

@@ -1,7 +1,7 @@
 import pathlib,hashlib,json,re,sys,zipfile,shutil
 from packlib import read,pack
 base=pathlib.Path("base.pck")
-assert hashlib.sha256(base.read_bytes()).hexdigest()=="b8dcfde9d5f1da852289f86254debc5e239e9d160d4965fa07a5547187dd9144"
+assert hashlib.sha256(base.read_bytes()).hexdigest()=="c206ea88c2ae98de98c675e5d51dda4eb9e0d50a5e1a8631c0074666c9a172d7"
 h,d,v=read(base)
 with zipfile.ZipFile("qa/visual_map/delta.zip") as z:
  meta=json.loads(z.read("delta.json"))
@@ -13,8 +13,8 @@ with zipfile.ZipFile("qa/visual_map/delta.zip") as z:
   candidate[key]=(data,0)
  for key in meta["removed"]:del candidate[key]
  n,csha=pack(h,candidate,pathlib.Path("candidate.pck"))
- assert csha==meta["candidate_sha"]=="bcda66a87fc8906cb16deacf126dfbf30f654c092b14afeea2a580a308b3992d"
- assert n==144139740 and read("candidate.pck")[1]==candidate
+ assert csha==meta["candidate_sha"]=="722f0a454023b7830f8ff8058aba76b9a876afe23bc427687f736a3c1d12cd76"
+ assert n==144141564 and read("candidate.pck")[1]==candidate
  print("VISUAL_CANDIDATE_EXACT",n,csha,sorted(meta["changed"]))
 with zipfile.ZipFile("qa/visual_map/fixture.zip") as z:
  for variant,entries in (("base",d),("candidate",candidate)):
@@ -29,7 +29,7 @@ with zipfile.ZipFile("qa/visual_map/fixture.zip") as z:
   assert {k for k in orig if entries[k]!=orig[k]}=={"Noite.tscn.remap"}
   size,digest=pack(h,entries,p/"check.pck")
   assert read(p/"check.pck")[1]==entries
-  html=(p/"index.html").read_text().replace("bh-b8dcfde9d5f1da85.pck","check.pck").replace("144140016",str(size)).replace('"serviceWorker":"index.service.worker.js"','"serviceWorker":""')
+  html=(p/"index.html").read_text().replace("bh-c206ea88c2ae98de.pck","check.pck").replace("144141472",str(size)).replace('"serviceWorker":"index.service.worker.js"','"serviceWorker":""')
   (p/"index.html").write_text(html)
   js=(p/"index.js").read_text()
   spec=dict(name="check.pck",bytes=size,sha256=digest,parts=[dict(name="check.pck",bytes=size,sha256=digest)])
