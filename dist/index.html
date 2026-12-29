@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
-	<head><script src="identidade-aba.js?v=449196041aa1bc57"></script><meta name="bh-build" content="3f5d56402a9e5f74">
+	<head><script src="identidade-aba.js?v=449196041aa1bc57"></script><meta name="bh-build" content="a525a3def6b6e7de">
 <meta name="bh-runtime" content="51f09f2e3ceec575">
 <meta http-equiv="Content-Security-Policy" content="form-action 'none'; base-uri 'none'; object-src 'none'"><meta name="referrer" content="no-referrer">
 		<meta charset="utf-8">
@@ -565,13 +565,13 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
   canvas?.addEventListener("webglcontextlost", contextLost, {capture:true, passive:false});
 })();
 </script>
-<script src="index.js?bh-runtime=51f09f2e3ceec575&bh-build=3f5d56402a9e5f74"></script>
+<script src="index.js?bh-runtime=51f09f2e3ceec575&bh-build=a525a3def6b6e7de"></script>
 		<script>
 window.jogarBH=function(){
 if(window.bhEngineStarting)return;
 window.bhEngineStarting=true;
 document.body.classList.add('em-jogo');
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-3f5d56402a9e5f74.pck","experimentalVK":true,"fileSizes":{"bh-3f5d56402a9e5f74.pck":144109884,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"bh-a525a3def6b6e7de.pck","experimentalVK":true,"fileSizes":{"bh-a525a3def6b6e7de.pck":144115292,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
 const GODOT_THREADS_ENABLED = false;
 const canvasBH = document.getElementById("canvas");
 const iosBH = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
@@ -601,9 +601,9 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
     let escala = escalaBase;
     if (testeGrafico === "auto") {
       // O limite também vale quando a área em pixels CSS já supera o orçamento.
-      const orcamento = iosBH ? 450000 : 480000;
-      escala = Math.min(window.devicePixelRatio || 1, 1.35,
-        1152 / ladoMaior, Math.sqrt(orcamento / (width * height)));
+      const orcamento = iosBH ? 660000 : 690000;
+      escala = Math.min(window.devicePixelRatio || 1, 1.5,
+        1350 / ladoMaior, Math.sqrt(orcamento / (width * height)));
     } else if (testeGrafico === "nitido") {
       escala = Math.max(escalaBase, Math.min(
         window.devicePixelRatio || 1,
@@ -618,7 +618,7 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
     const w = Math.max(1, arredondar(width * escala));
     const h = Math.max(1, arredondar(height * escala));
     // A primeira imagem 3D mantém o orçamento anterior de pixels nos celulares.
-    window.bhEscalaCena = Math.max(.75, Math.min(1, Math.sqrt((iosBH ? 450000 : 480000)/(w*h))));
+    window.bhEscalaCena = Math.max(.75, Math.min(1, Math.sqrt((iosBH ? 660000 : 690000)/(w*h))));
     if (canvasBH.width !== w) canvasBH.width = w;
     if (canvasBH.height !== h) canvasBH.height = h;
   };
