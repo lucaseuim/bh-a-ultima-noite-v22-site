@@ -1,0 +1,24 @@
+name: Preparar portas do subsolo
+on:
+  push:
+    branches: ['codex/subsolo-cartao-2912']
+permissions:
+  contents: write
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          cp -r qa-cartao "$RUNNER_TEMP/cartao"
+          git fetch origin main
+          test "$(git rev-parse FETCH_HEAD)" = "a5d12a13b8a533e2ed896652fdea8a9fddb44c68"
+          git checkout -b release/subsolo-2912 FETCH_HEAD
+          (cd "$RUNNER_TEMP/cartao" && python stage.py "$GITHUB_WORKSPACE")
+          git add .github/bh-v4/baseline.json dist/index.html dist/index.js dist/index.service.worker.js
+          git add -f dist/bh-c206ea88c2ae98de.pck*
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Separar descida e leitores de cartão do subsolo"
+          git push origin HEAD:refs/heads/release/subsolo-2912
