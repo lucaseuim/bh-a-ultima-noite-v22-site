@@ -31,7 +31,7 @@ jobs:
           echo '11dba9d5a07785136da0002dc7a1967c4944bba90c755284be16d7b4943aab9f  p1' | sha256sum -c -
           cat p0 p1 > base.pck
           echo '654906b6b974b69102b71eaf50b907b4af16754580be0f1ea940d6f360ee1680  qa/visual_map/delta.zip' | sha256sum -c -
-          echo 'ae8d2d27b37f7618ab74de3e8bc14985f9e7da686d59871a97af48ec0fd8b4c9  qa/visual_map/fixture.zip' | sha256sum -c -
+          echo 'ae8d2d27b37f6718ab74de3e8bc14985f9e7da686d59871a97af48ec0fd8b4c9  qa/visual_map/fixture.zip' | sha256sum -c -
           mkdir site
           for f in index.html index.js motor.bin index.audio.worklet.js index.audio.position.worklet.js perfil.js identidade-aba.js radio.js radio-jatinho.js index.manifest.json rua.png menu-praca-sete.png index.png index.144x144.png index.180x180.png index.512x512.png index.apple-touch-icon.png; do
             curl -fsSL --retry 2 "$u/$f" -o "site/$f"
