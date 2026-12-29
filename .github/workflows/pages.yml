@@ -46,6 +46,14 @@ jobs:
           active = config["mainPack"]
           assert re.fullmatch(r"bh-[0-9a-f]{16}\.pck", active)
           packages = {active, "bh-b4e4e759e0cd2f34.pck"}
+          # Retain the two builds supported by the loader for previously opened tabs.
+          recent = re.search(r"const recentPacks=(\[.*?\]);", (src/"index.js").read_text())
+          if recent:
+              for item in json.loads(recent[1])[:2]:
+                  name = item["name"]
+                  assert re.fullmatch(r"bh-[0-9a-f]{16}\.pck", name)
+                  assert item == json.loads((src/(name+".parts.json")).read_bytes())
+                  packages.add(name)
           keep = set()
           for name in packages:
               manifest = name + ".parts.json"

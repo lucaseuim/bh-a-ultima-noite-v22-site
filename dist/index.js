@@ -231,13 +231,15 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
     // The raw PCK is split only for GitHub Pages' individual file limit.
     // Fetch each same-origin part in order, stream through existing watchdog.
     const BH_PACK_PARTS = {"name":"bh-93b7d2dcc1b2f7b8.pck","bytes":144158944,"sha256":"93b7d2dcc1b2f7b896e18c7ba274cecfa46336254ab2bcbb53e8023b0af17f04","parts":[{"name":"bh-93b7d2dcc1b2f7b8.pck","bytes":75497472,"sha256":"fbc8f2ad83f962794ae2bd2de46a4bae64a5d8cd2cad13ef8722f324f2d07f00"},{"name":"bh-93b7d2dcc1b2f7b8.pck.part1","bytes":68661472,"sha256":"451d35030f8aa4fd7ba01e72df06b1ed61ef9435315d1b896f8c03248e560fb1"}]};
+    // A cached page may still refer to one of the two previous exports.
+    const recentPacks=[{"name":"bh-1661e055bf7aab61.pck","bytes":144142624,"sha256":"1661e055bf7aab6153f20075c78e47cf68d37f37a4658621b673a58b8e3db8fe","parts":[{"name":"bh-1661e055bf7aab61.pck","bytes":75497472,"sha256":"ad81a8256b641bd1d71fcd9a2a322591a8d15c4d57f11bb266a7aafc14aff8af"},{"name":"bh-1661e055bf7aab61.pck.part1","bytes":68645152,"sha256":"23bba105580954c8bcc5cac6693a8ec739d61c213de61d986e74d6e167174f1b"}]},{"name":"bh-c206ea88c2ae98de.pck","bytes":144141472,"sha256":"c206ea88c2ae98de98c675e5d51dda4eb9e0d50a5e1a8631c0074666c9a172d7","parts":[{"name":"bh-c206ea88c2ae98de.pck","bytes":75497472,"sha256":"4ec2b9efa2692e00b702ab69e5ef44c9dcb08fb4d236186acc98be569f7f296f"},{"name":"bh-c206ea88c2ae98de.pck.part1","bytes":68644000,"sha256":"19270b231beaaf38676e2d94d35472cb2469a0731ca44f35803c32c7769f04c9"}]}];
     function bhSplitSpec(file) {
         const name = BH_PACK_PARTS.name;
-        return (file === name || file.endsWith('/' + name)) ? BH_PACK_PARTS : null;
+        return (file === name || file.endsWith('/' + name)) ? BH_PACK_PARTS : recentPacks.find(p=>file===p.name || file.endsWith('/'+p.name)) || null;
     }
-    function bhSplitResponse(file, spec, previousAttempt) {
+    function bhSplitResponse(file, spec, previousAttempt, status) {
         const prefix = file.slice(0, file.length - spec.name.length);
-        let index=0, reader=null, partBytes=0, cancelled=false;
+        let index=status.resumeAt ? 1 : 0, reader=null, partBytes=0, cancelled=false;
         const stream=new ReadableStream({
             async pull(controller) {
                 try {
@@ -255,7 +257,9 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
                         if (cancelled) return;
                         if (r.done) {
                             if (partBytes!==part.bytes) throw new Error('Parte PCK incompleta: '+part.name);
-                            reader.releaseLock();reader=null;index++;continue;
+                            reader.releaseLock();reader=null;index++;
+                            if(index===1) status.firstComplete=true;
+                            continue;
                         }
                         if (!r.value) continue;
                         partBytes+=r.value.byteLength;
@@ -280,13 +284,13 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
         const destination=status.bhBuffer;
         if (!(destination instanceof Uint8Array) || destination.byteLength!==status.total) throw new Error('Buffer PCK invalido');
         const reader=response.body.getReader();
-        let offset=0;
+        let offset=status.resumeAt || 0;
         try {
             while (true) {
                 const r=await reader.read();
                 if(r.done)break;
                 if(offset+r.value.byteLength>destination.byteLength)throw new Error('PCK excedeu o tamanho esperado');
-                destination.set(r.value,offset);offset+=r.value.byteLength;
+                destination.set(r.value,offset);offset+=r.value.byteLength;status.copied=offset;
             }
             if(offset!==destination.byteLength)throw new Error('PCK incompleto');
             const owned=destination.buffer;
@@ -303,10 +307,13 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
 	function loadFetch(file, tracker, fileSize, raw) {
 		const previousAttempt = !!tracker[file];
 		const split=bhSplitSpec(file);
-		const reusable=tracker[file]?.bhBuffer;
+		const previous=tracker[file];
+        const reusable=previous?.bhBuffer;
+        const resumeAt=split && !raw && previous?.firstComplete && previous.copied>=split.parts[0].bytes &&
+            reusable instanceof Uint8Array && reusable.byteLength===fileSize ? split.parts[0].bytes : 0;
 		tracker[file] = {
 			total: fileSize || 0,
-			loaded: 0,
+			loaded: resumeAt, resumeAt, copied:resumeAt, firstComplete:!!resumeAt,
 			done: false,
 		};
 		if(split && !raw) {
@@ -315,7 +322,7 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
 		}
 		const motor = file.endsWith('index.wasm');
     const url = motor ? bhRuntimeAsset('motor.bin') : file;
-    return (split ? bhSplitResponse(file,split,previousAttempt) : fetchHeaders(previousAttempt ? url + (url.includes('?') ? '&' : '?') + 'bh-retry=' + Date.now() : url, previousAttempt ? {cache:'no-store'} : {})).then(function (response) {
+    return (split ? bhSplitResponse(file,split,previousAttempt,tracker[file]) : fetchHeaders(previousAttempt ? url + (url.includes('?') ? '&' : '?') + 'bh-retry=' + Date.now() : url, previousAttempt ? {cache:'no-store'} : {})).then(function (response) {
         if (motor && response.ok) response = new Response(response.body.pipeThrough(new DecompressionStream('gzip')), {headers:{'Content-Type':'application/wasm'}});
 			if (!response.ok) {
 				return Promise.reject(new Error(`Failed loading file '${file}'`));
