@@ -1,0 +1,45 @@
+name: BH QA ENet diagnóstico 2 e 5 (sem deploy)
+on:
+  push:
+    branches: [dot/qa-diag-enet-20261229]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /qa/diag-enet/
+      - name: ENet real, cenário Noite, candidato exato
+        run: |
+          set -euo pipefail
+          u=https://raw.githubusercontent.com/lucaseuim/bh-a-ultima-noite-v22-site/c66f95ad0be78a184449c85aa7c2e719d4638bf1/dist
+          curl -fsSL --retry 2 "$u/bh-164a36dfdb75057a.pck" -o p0
+          curl -fsSL --retry 2 "$u/bh-164a36dfdb75057a.pck.part1" -o p1
+          echo '85900046038970fb14ae34a51f85e39b56a685dee83cce8b784cefabc0af6d24  p0'|sha256sum -c -
+          echo '1312ba635bb1ceb768e6861481598287b69b9f526d51f6a816c6f71ce8a086e2  p1'|sha256sum -c -
+          cat p0 p1 > candidate.pck
+          echo '164a36dfdb75057a2e2aa4171b675c3f063fa6401d134cd51135c1c128aa1bc2  candidate.pck'|sha256sum -c -
+          curl -fsSL --retry 2 'https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip' -o godot.zip
+          unzip -q godot.zip
+          g=./Godot_v4.7.2-stable_linux.x86_64
+          "$g" --headless --version
+          code=0
+          for n in 2 5; do
+            timeout 185 "$g" --headless --main-pack candidate.pck --script qa/diag-enet/enet.gd -- "$n" > "qa/diag-enet/enet-$n.log" 2>&1 || code=1
+            grep -E 'JATO_ENET_(PASS|FAIL|RESULT)|SCRIPT ERROR' "qa/diag-enet/enet-$n.log" || true
+            grep -q "JATO_ENET_RESULT PASS participantes $n falhas=0" "qa/diag-enet/enet-$n.log" || code=1
+            if grep -q 'SCRIPT ERROR\|JATO_ENET_FAIL' "qa/diag-enet/enet-$n.log"; then code=1; fi
+          done
+          exit "$code"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diag-enet
+          path: qa/diag-enet/enet-*.log
+          retention-days: 1
