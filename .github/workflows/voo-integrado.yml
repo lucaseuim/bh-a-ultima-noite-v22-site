@@ -1,0 +1,81 @@
+name: Rádio LJ e cabine
+on:
+  push:
+    branches: [codex/lj-radio-29a]
+permissions:
+  contents: write
+jobs:
+  integrar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/voo/
+            /.github/bh-v4/
+            /dist/*
+            !/dist/*.pck*
+            /dist/bh-a9b08bdcf761d0d8.pck*
+      - name: Compilar e conferir
+        run: |
+          set -euo pipefail
+          cd .github/voo
+          curl -fsSL --retry 2 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o /tmp/g.zip
+          unzip -q /tmp/g.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot
+          chmod +x godot
+          ./godot --headless --path src --editor --import
+          ./godot --headless --path src --export-pack Web "$PWD/delta.pck"
+          timeout 40 ./godot --headless --path src -s res://integrado.gd >qa.log 2>&1 || { tail -40 qa.log; exit 1; }
+          grep '332 checks 0 falhas' qa.log
+          unzip -q input.zip packlib.py visual_fixture.pck visual_pack.py
+          timeout 20 ./godot --headless --path src -s res://resposta.gd >>qa.log 2>&1
+          timeout 30 ./godot --headless --path src -s res://qa_radio.gd >>qa.log 2>&1
+          grep RADIO_OK qa.log
+          google-chrome --headless --disable-gpu --window-size=896,414 --autoplay-policy=no-user-gesture-required --dump-dom "file://$PWD/teste-radio.html" > /tmp/lj.html
+          grep 'body data-qa="SUCESSO-LJ"' /tmp/lj.html >/dev/null
+          python build.py
+          ! grep "SCRIPT ERROR" qa.log
+      - name: Capturas
+        run: |
+          set -euo pipefail
+          cd .github/voo
+          mkdir visual
+          export MINEIRAO_CAPTURE="$PWD/visual/" LIBGL_ALWAYS_SOFTWARE=1
+          timeout 390 xvfb-run -a -s "-screen 0 1024x640x24" ./godot --rendering-method gl_compatibility --main-pack visual.pck --script res://qa_reparo.gd >visual/log.txt 2>&1 || { tail -40 visual/log.txt; exit 1; }
+          grep RESULTADO visual/log.txt
+          unset MINEIRAO_CAPTURE
+          timeout 245 ./godot --headless --main-pack visual.pck --script res://qa_rota.gd > visual/rota.txt 2>&1 || { tail -20 visual/rota.txt; exit 1; }
+          grep MINEIRAO_RESULT visual/rota.txt
+          grep RESULTADO visual/log.txt
+          test -f visual/antes.png && test -f visual/depois.png
+          ! grep 'SCRIPT ERROR' visual/log.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: voo-integrado
+          path: |
+            .github/voo/visual
+            .github/voo/qa.log
+            .github/voo/resumo.txt
+          retention-days: 1
+      - name: Preparar candidato separado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          test "$(git rev-parse HEAD^)" = "2b6d9edb5d80e77c4746580884014c21875f6896"
+          git add -f --sparse .github/bh-v4/baseline.json dist/index.{html,js,service.worker.js} dist/radio-jatinho.js $(cat .github/voo/files.txt)
+          git rm -rf --cached --sparse .github/voo
+          git rm --cached --sparse .github/workflows/voo-integrado.yml
+          tree=$(git write-tree)
+          commit=$(git commit-tree "$tree" -p HEAD^ -m "BH: identificação LJ e rádio local sincronizado")
+          git diff --stat HEAD^ "$commit"
+          gh auth setup-git
+          git push origin "$commit:refs/heads/codex/final-lj-29a"

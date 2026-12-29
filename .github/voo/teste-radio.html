@@ -1,0 +1,20 @@
+<!doctype html><html lang="pt"><body><script src="radio-lj.js"></script><script>
+const r=window.bhRadioJatinho;
+function check(c){if(!c)throw Error("teste")}
+const s={aBordo:true,distancia:500,inicioEpoch:Date.now()/1000,faixa:0,posicao:0,controle:true};
+check(r.estado(s)===1);
+r.abrir();
+const campo=document.querySelector('[type=search]');
+campo.value="Ariana";campo.dispatchEvent(new Event('input'));
+check(document.querySelectorAll('section button').length===5);
+campo.value="";campo.dispatchEvent(new Event('input'));
+check(document.querySelectorAll('section button').length===15);
+document.querySelector('#lj-test').click();
+check(r.receber(JSON.stringify(s))===16);
+s.faixa=16;
+check(r.estado(s)===1);
+s.aBordo=false;s.distancia=150;check(r.estado(s)===.25);
+s.distancia=300;check(r.estado(s)===0);
+document.querySelector('#lj-close').click();r.sair();
+document.body.setAttribute('data-qa','SUCESSO-LJ');
+</script></body></html>
