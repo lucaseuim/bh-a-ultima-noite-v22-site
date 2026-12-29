@@ -1,0 +1,42 @@
+name: Inventário de textura
+on:
+  push:
+    branches: [codex/inventario-texturas-lj]
+permissions:
+  contents: read
+jobs:
+  paired:
+    name: Medir recursos
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /qa/gpu48733/
+      - name: Listar texturas do pacote
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$PWD/qa/gpu48733"
+          u=https://raw.githubusercontent.com/lucaseuim/bh-a-ultima-noite-v22-site/c4e6e6ca9fd0c1107c15437f16504f9837cbc0f9/dist
+          curl -fsSL --retry 2 "$u/bh-93bdc4768d8e012c.pck" -o p0
+          curl -fsSL --retry 2 "$u/bh-93bdc4768d8e012c.pck.part1" -o p1
+          echo '57e0914804b43274b7bd197230db7539a5f8b182ed02aa9b883ecc2988c0b7f2  p0'|sha256sum -c -
+          echo 'ea68549bdff05aa2e37133289ce752a7fe4e136c6136394a828e166b9b3d92f1  p1'|sha256sum -c -
+          cat p0 p1 > base.pck
+          unzip -q qa/gpu48733/input.zip packlib.py
+          python3 - <<'PY'
+          from packlib import read
+          import struct,collections
+          h,d,v=read('base.pck')
+          ct=collections.Counter()
+          for n,(b,f) in d.items():
+              if b[:4]!=b'GST2':continue
+              _,w,h,flags=struct.unpack_from('<IIII',b,4)
+              typ,iw,ih,mips,fmt=struct.unpack_from('<IHHII',b,36)
+              ct[(w,h,typ,mips,fmt)]+=1
+              if w*h>=260000:print("MAP",n.split('/')[-1].split('-') [0][:62],w,h,typ,mips,fmt,len(b))
+          print("TOTAL",ct.most_common(15))
+          PY
