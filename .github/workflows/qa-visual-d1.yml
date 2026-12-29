@@ -1,7 +1,7 @@
-name: BH visual 100 pares WebGL QA (sem deploy)
+name: BH visual D1 diagnóstico seletivo 20 pares (sem deploy)
 on:
   push:
-    branches: [dot/qa-visual-map-100-20261229]
+    branches: [dot/qa-visual-d1-20261229]
 permissions:
   contents: read
 jobs:
@@ -10,9 +10,9 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      max-parallel: 5
+      max-parallel: 6
       matrix:
-        route: [1,2,3,4,5,6,7,8,9,10]
+        route: [4,5,6,7,8,9]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -24,13 +24,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          u=https://raw.githubusercontent.com/lucaseuim/bh-a-ultima-noite-v22-site/08975201aa8a4abe4bc3d092a38df2dbcd44c0fd/dist
-          curl -fsSL --retry 2 "$u/bh-484059b4b742a41d.pck" -o p0
-          curl -fsSL --retry 2 "$u/bh-484059b4b742a41d.pck.part1" -o p1
-          echo '1ae4385acd0a102f0d879bba68e5f885bfd5b3f8c016752c26862d562264a960  p0' | sha256sum -c -
-          echo '11dba9d5a07785136da0002dc7a1967c4944bba90c755284be16d7b4943aab9f  p1' | sha256sum -c -
+          u=https://raw.githubusercontent.com/lucaseuim/bh-a-ultima-noite-v22-site/a5d12a13b8a533e2ed896652fdea8a9fddb44c68/dist
+          curl -fsSL --retry 2 "$u/bh-b8dcfde9d5f1da85.pck" -o p0
+          curl -fsSL --retry 2 "$u/bh-b8dcfde9d5f1da85.pck.part1" -o p1
+          echo 'c7e80c9e07f4b3f0c6d1be6fe0c2bc8a517980610fb9047d9654d7c97f9c369d  p0' | sha256sum -c -
+          echo '13f57ab89a2cb55ffcab7f19fabdebbc978870354a18736cf8310f727d7179b2  p1' | sha256sum -c -
           cat p0 p1 > base.pck
-          echo '654906b6b974b69102b71eaf50b907b4af16754580be0f1ea940d6f360ee1680  qa/visual_map/delta.zip' | sha256sum -c -
+          echo '00ebd878df73958412e11b4021c6d533f0d168706fdeaf45e533455d27d2a8d5  qa/visual_map/delta.zip' | sha256sum -c -
           echo 'ae8d2d27b37f6718ab74de3e8bc14985f9e7da686d59871a97af48ec0fd8b4c9  qa/visual_map/fixture.zip' | sha256sum -c -
           mkdir site
           for f in index.html index.js motor.bin index.audio.worklet.js index.audio.position.worklet.js perfil.js identidade-aba.js radio.js radio-jatinho.js index.manifest.json rua.png menu-praca-sete.png index.png index.144x144.png index.180x180.png index.512x512.png index.apple-touch-icon.png; do
@@ -89,11 +89,11 @@ jobs:
           pattern: visual-pairs-data-*
           path: route-results
           merge-multiple: false
-      - name: Agregar exatamente 100 pares, sem contar frames
+      - name: Agregar exatamente 20 diagnostic pairs, sem contar frames
         run: python3 qa/visual_map/aggregate.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: visual-final-100-pairs
+          name: visual-d1-final-20-pairs
           path: visual-summary.json
           retention-days: 1
