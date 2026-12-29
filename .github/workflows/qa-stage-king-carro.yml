@@ -8,6 +8,8 @@ jobs:
   stage:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      candidate_sha: ${{ steps.candidate.outputs.sha }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -21,6 +23,7 @@ jobs:
           path: candidate
           fetch-depth: 1
       - name: Reconstruir pacote e validar contrato V4, sem publicar
+        id: candidate
         shell: bash
         run: |
           set -euo pipefail
@@ -30,11 +33,12 @@ jobs:
           GITHUB_EVENT_NAME=push python3 -I .github/bh-v4/audit.py
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add .github/bh-v4/baseline.json .github/workflows/pages.yml dist/bh-68964e6d46d9fdc6.pck dist/bh-68964e6d46d9fdc6.pck.part1 dist/bh-68964e6d46d9fdc6.pck.parts.json dist/index.html dist/index.js dist/index.service.worker.js
-          test "$(git diff --cached --name-only | wc -l)" -eq 8
+          git add .github/bh-v4/baseline.json dist/bh-68964e6d46d9fdc6.pck dist/bh-68964e6d46d9fdc6.pck.part1 dist/bh-68964e6d46d9fdc6.pck.parts.json dist/index.html dist/index.js dist/index.service.worker.js
+          test "$(git diff --cached --name-only | wc -l)" -eq 7
           git commit -m "King carro V2: candidata testável, preserva login12 e rollback b4e4"
           git push origin HEAD:refs/heads/dot/release-king-carro-v2-20261229
           git rev-parse HEAD
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
   profile:
     needs: stage
     runs-on: ubuntu-latest
@@ -48,7 +52,7 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: dot/release-king-carro-v2-20261229
+          ref: ${{ needs.stage.outputs.candidate_sha }}
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |

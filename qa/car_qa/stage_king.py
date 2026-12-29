@@ -45,7 +45,7 @@ worker=worker.replace(old,new)
 pages=target/".github/workflows/pages.yml"
 p=pages.read_text()
 assert p.count('"bh-da0cfa0f60f1b982.pck"')==1 and "needs: profile_regression" in p
-pages.write_text(p.replace('"bh-da0cfa0f60f1b982.pck"','"bh-'+old+'.pck"'))
+
 files=dict(prior["files"])
 for suffix in ("",".part1",".parts.json"):
  del files[f"bh-{old}.pck{suffix}"]
