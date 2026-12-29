@@ -1,0 +1,31 @@
+name: QA King cadastro local Chromium/WebKit (sem ativação e sem deploy)
+on:
+  push:
+    branches: [dot/qa-king-enrollment-browser-20261229]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /dist/index.html
+            /dist/perfil.js
+            /qa/king-enroll/
+      - name: Browser profile A/B, synthetic fixtures only
+        env:
+          BH_BROWSER: ${{ matrix.browser }}
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/bh-browser-qa" --no-audit --no-fund playwright@1.62.1
+          node "$RUNNER_TEMP/bh-browser-qa/node_modules/playwright/cli.js" install --with-deps "$BH_BROWSER"
+          NODE_PATH="$RUNNER_TEMP/bh-browser-qa/node_modules" node qa/king-enroll/browser.cjs "$BH_BROWSER"
