@@ -33,7 +33,7 @@ jobs:
           GITHUB_EVENT_NAME=push python3 -I .github/bh-v4/audit.py
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add .github/bh-v4/baseline.json dist/bh-484059b4b742a41d6.pck dist/bh-484059b4b742a41d6.pck.part1 dist/bh-484059b4b742a41d6.pck.parts.json dist/index.html dist/index.js dist/index.service.worker.js
+          git add .github/bh-v4/baseline.json dist/bh-484059b4b742a41d.pck dist/bh-484059b4b742a41d.pck.part1 dist/bh-484059b4b742a41d.pck.parts.json dist/index.html dist/index.js dist/index.service.worker.js
           test "$(git diff --cached --name-only | wc -l)" -eq 7
           git commit -m "King carro V3: candidata testável, preserva login12 e rollback b4e4"
           git push origin HEAD:refs/heads/dot/release-king-carro-v3-20261229

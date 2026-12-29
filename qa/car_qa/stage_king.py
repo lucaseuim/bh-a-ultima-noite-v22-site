@@ -1,7 +1,7 @@
 import pathlib,hashlib,json,re,sys,zipfile
 from packlib import read,pack
 target=pathlib.Path(sys.argv[1]);qa=pathlib.Path(__file__).parent
-dist=target/"dist";old="b4e4e759e0cd2f34";new="484059b4b742a41d6"
+dist=target/"dist";old="b4e4e759e0cd2f34";new="484059b4b742a41d"
 full="484059b4b742a41d6f641e23beecc75917c8569e7c1b2444c7040ed0d445b9ed"
 basehash="b4e4e759e0cd2f3490ef837cdf7c0a9e14a147c00f4c7dbb43e2110d352eb521"
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
