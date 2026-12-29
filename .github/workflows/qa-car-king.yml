@@ -24,7 +24,7 @@ jobs:
           echo 'aface42600584d226536e08e4d7d6e3667e784dad674fb70cd8bbe8e46e5412d  p0'|sha256sum -c -
           echo '6602f9afaa13da9429f6b43a9ab715e4cd4b2bb5fa39f46069ebc7b640b726fb  p1'|sha256sum -c -
           cat p0 p1 > base.pck
-          echo 'fa3c91c949a65fc30415648c925b5cb2572f73dd70bae33e731e3577df477b18  qa/car_qa/fixture.zip'|sha256sum -c -
+          echo '469a754da139917dfc186dae457b4b3ed3ac744bb6cbfe8496aed95d56b40cde  qa/car_qa/fixture.zip'|sha256sum -c -
           mkdir site
           for f in index.html index.js motor.bin index.audio.worklet.js index.audio.position.worklet.js perfil.js identidade-aba.js radio.js radio-jatinho.js index.manifest.json rua.png menu-praca-sete.png index.png index.144x144.png index.180x180.png index.512x512.png index.apple-touch-icon.png; do
             curl -fsSL --retry 2 "$u/$f" -o "site/$f"
