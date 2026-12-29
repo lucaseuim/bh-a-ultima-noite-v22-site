@@ -1,9 +1,9 @@
-import json, pathlib, math, sys
+import json, pathlib, math, sys, os
 import numpy as np
 from PIL import Image
-route=int(sys.argv[1]);out=pathlib.Path("out");out.mkdir(exist_ok=True)
-profiles={"DAVI":0,"KING":652}
-selected={4:[1],5:[1,5],6:[2,4],7:[3],8:[1,3,5],9:[3]}[route]
+route=int(sys.argv[1]);out=pathlib.Path("out")/("rep"+os.environ["REP"]);out.mkdir(exist_ok=True)
+pid=int(os.environ["PROFILE"]);profiles={"DAVI" if pid==0 else "KING":pid}
+selected={"4-0":[1],"6-652":[4],"7-0":[3],"7-652":[3],"8-0":[1,3,5],"8-652":[1,5]}[f"{route}-{pid}"]
 pairs=[];records={}
 def load(v,p):
  f=out/v/p/"result.json"
@@ -131,7 +131,7 @@ hard=[x for x in valid if x.get("hard_timing_flag")]
 route_timing={"p95_median":float(np.median([x["metrics"]["ratios"]["p95"] for x in valid])) if valid else None,"fps_median":float(np.median([x["metrics"]["ratios"]["fps"] for x in valid])) if valid else None,"hard_flags":len(hard)}
 if len(valid)>=2 and len(hard)>=math.ceil(len(valid)*.5) and (route_timing["p95_median"]>1.10 or route_timing["fps_median"]<.90):
  for x in hard:x["status"]="FAIL";x["reason"].append("sustained route timing >10%")
-summary={"route":route,"expected":len(selected)*2,"measured_pairs":len(valid),"counts":{k:sum(x["status"]==k for x in pairs) for k in ["PASS","FAIL","HOLD","NOT_TESTED"]},"route_timing":route_timing,"pairs":pairs}
+summary={"route":route,"expected":len(selected),"measured_pairs":len(valid),"counts":{k:sum(x["status"]==k for x in pairs) for k in ["PASS","FAIL","HOLD","NOT_TESTED"]},"route_timing":route_timing,"pairs":pairs}
 (out/"summary.json").write_text(json.dumps(summary,indent=2))
 (out/"records.json").write_text(json.dumps(records,indent=2))
 for x in pairs: print("PAIR",x["id"],x["status"],"measured",x["measured_pair"],"sharpness",x.get("sharpness_ratio"),"reason",x["reason"])

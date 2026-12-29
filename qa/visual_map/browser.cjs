@@ -3,11 +3,11 @@ const fs=require("fs"),path=require("path");
 const route=Number(process.env.ROUTE||1), output="out";
 fs.mkdirSync(output,{recursive:true});
 const pad=n=>String(n).padStart(2,"0");
-const SELECT={4:[1],5:[1,5],6:[2,4],7:[3],8:[1,3,5],9:[3]};
-const selected=SELECT[route];if(!selected)throw Error("unselected route");
+const PROFILE=Number(process.env.PROFILE);const SELECT={"4-0":[1],"6-652":[4],"7-0":[3],"7-652":[3],"8-0":[1,3,5],"8-652":[1,5]};
+const selected=SELECT[route+"-"+PROFILE];if(!selected)throw Error("unselected route");
 const ids=p=>selected.map(i=>"R"+pad(route)+"-A"+pad(i)+"-"+(p===652?"KING":"DAVI"));
-async function session(variant,profile){
- const expected=ids(profile), sequence=Array.from({length:Math.max(...selected)},(_,i)=>"R"+pad(route)+"-A"+pad(i+1)+"-"+(profile===652?"KING":"DAVI")), dir=path.join(output,variant,profile===652?"KING":"DAVI");
+async function session(variant,profile,rep){
+ const expected=ids(profile), sequence=Array.from({length:Math.max(...selected)},(_,i)=>"R"+pad(route)+"-A"+pad(i+1)+"-"+(profile===652?"KING":"DAVI")), dir=path.join(output,"rep"+rep,variant,profile===652?"KING":"DAVI");
  fs.mkdirSync(dir,{recursive:true});
  const b=await chromium.launch({executablePath:process.env.CHROME,args:["--no-sandbox","--use-angle=swiftshader","--enable-unsafe-swiftshader","--disable-dev-shm-usage"]});
  const ctx=await b.newContext({viewport:{width:896,height:414},deviceScaleFactor:2,hasTouch:true,isMobile:true,userAgent:"Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1",serviceWorkers:"block"});
@@ -92,6 +92,6 @@ async function session(variant,profile){
  }
 }
 (async()=>{
- const order=route%2?[["base",0],["candidate",0],["candidate",652],["base",652]]:[["candidate",0],["base",0],["base",652],["candidate",652]];
- for(const [v,p] of order)await session(v,p);
+ const order=(route+PROFILE)%2?[["base",1],["candidate",1],["candidate",2],["base",2]]:[["candidate",1],["base",1],["base",2],["candidate",2]];
+ console.log("INTRA_PROFILE_ORDER",route,PROFILE,JSON.stringify(order));for(const [v,rep] of order)await session(v,PROFILE,rep);
 })().catch(e=>{console.error(e.stack);process.exitCode=1});

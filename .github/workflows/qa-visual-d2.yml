@@ -1,7 +1,7 @@
-name: BH visual D1 diagnóstico seletivo 20 pares (sem deploy)
+name: BH visual D2 diagnóstico ABBA mesmo perfil (sem deploy)
 on:
   push:
-    branches: [dot/qa-visual-d1-20261229]
+    branches: [dot/qa-visual-d2-20261229]
 permissions:
   contents: read
 jobs:
@@ -12,7 +12,13 @@ jobs:
       fail-fast: false
       max-parallel: 6
       matrix:
-        route: [4,5,6,7,8,9]
+        include:
+          - {route: 4, profile: 0}
+          - {route: 6, profile: 652}
+          - {route: 7, profile: 0}
+          - {route: 7, profile: 652}
+          - {route: 8, profile: 0}
+          - {route: 8, profile: 652}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -30,7 +36,7 @@ jobs:
           echo 'c7e80c9e07f4b3f0c6d1be6fe0c2bc8a517980610fb9047d9654d7c97f9c369d  p0' | sha256sum -c -
           echo '13f57ab89a2cb55ffcab7f19fabdebbc978870354a18736cf8310f727d7179b2  p1' | sha256sum -c -
           cat p0 p1 > base.pck
-          echo '00ebd878df73958412e11b4021c6d533f0d168706fdeaf45e533455d27d2a8d5  qa/visual_map/delta.zip' | sha256sum -c -
+          echo '004155d971f08f8d723a717f551ab36fa35495e7ab13f120d11ff9ec82c1fc6d  qa/visual_map/delta.zip' | sha256sum -c -
           echo 'ae8d2d27b37f6718ab74de3e8bc14985f9e7da686d59871a97af48ec0fd8b4c9  qa/visual_map/fixture.zip' | sha256sum -c -
           mkdir site
           for f in index.html index.js motor.bin index.audio.worklet.js index.audio.position.worklet.js perfil.js identidade-aba.js radio.js radio-jatinho.js index.manifest.json rua.png menu-praca-sete.png index.png index.144x144.png index.180x180.png index.512x512.png index.apple-touch-icon.png; do
@@ -40,6 +46,7 @@ jobs:
       - name: WebGL real pareado por região
         env:
           ROUTE: ${{ matrix.route }}
+          PROFILE: ${{ matrix.profile }}
         run: |
           set -euo pipefail
           python3 -m http.server 8778 --bind 127.0.0.1 --directory "$PWD" >/tmp/bh-visual-http.log 2>&1 &
@@ -51,23 +58,27 @@ jobs:
         if: always()
         env:
           ROUTE: ${{ matrix.route }}
+          PROFILE: ${{ matrix.profile }}
         run: |
           cd qa/visual_map
           python3 -m pip install --quiet numpy pillow
-          python3 compare.py "$ROUTE"
+          REP=1 python3 compare.py "$ROUTE"
+          REP=2 python3 compare.py "$ROUTE"
+          python3 repeat.py "$ROUTE" "$PROFILE"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: visual-pairs-data-${{ matrix.route }}
+          name: visual-pairs-data-${{ matrix.route }}-${{ matrix.profile }}
           path: |
-            qa/visual_map/out/summary.json
-            qa/visual_map/out/records.json
+            qa/visual_map/out/group-summary.json
+            qa/visual_map/out/rep*/summary.json
+            qa/visual_map/out/rep*/records.json
             qa/visual_map/browser.log
           retention-days: 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: visual-pairs-images-${{ matrix.route }}
+          name: visual-pairs-images-${{ matrix.route }}-${{ matrix.profile }}
           path: qa/visual_map/out/**/*.webp
           compression-level: 0
           retention-days: 1
@@ -89,11 +100,11 @@ jobs:
           pattern: visual-pairs-data-*
           path: route-results
           merge-multiple: false
-      - name: Agregar exatamente 20 diagnostic pairs, sem contar frames
+      - name: Agregar 9 IDs e 18 pares repetidos, sem contar precondições
         run: python3 qa/visual_map/aggregate.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: visual-d1-final-20-pairs
+          name: visual-d2-final-9-ids-18-pairs
           path: visual-summary.json
           retention-days: 1

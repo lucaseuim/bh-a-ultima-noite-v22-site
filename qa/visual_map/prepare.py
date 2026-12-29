@@ -13,8 +13,8 @@ with zipfile.ZipFile("qa/visual_map/delta.zip") as z:
   candidate[key]=(data,0)
  for key in meta["removed"]:del candidate[key]
  n,csha=pack(h,candidate,pathlib.Path("candidate.pck"))
- assert csha==meta["candidate_sha"]=="831471f625821ed3f46b0e2b3807f8cf24ac09c231c30782eb661cc981d74eab"
- assert n==144137136 and read("candidate.pck")[1]==candidate
+ assert csha==meta["candidate_sha"]=="bcda66a87fc8906cb16deacf126dfbf30f654c092b14afeea2a580a308b3992d"
+ assert n==144139740 and read("candidate.pck")[1]==candidate
  print("VISUAL_CANDIDATE_EXACT",n,csha,sorted(meta["changed"]))
 with zipfile.ZipFile("qa/visual_map/fixture.zip") as z:
  for variant,entries in (("base",d),("candidate",candidate)):
