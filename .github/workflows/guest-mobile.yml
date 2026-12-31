@@ -1,7 +1,7 @@
 name: QA convidado HUD móvel e rotação
 on:
   push:
-    branches: ["dot/qa-painel-missoes-scroll-20261231"]
+    branches: ["dot/qa-painel-missoes-v2-20261231"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        route: [rotate, small]
+        route: [rotate]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:

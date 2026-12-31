@@ -39,7 +39,7 @@ function inspect(file){
  }
  try{
   await p.goto('http://127.0.0.1:8778/dist/'+(route==='small'?'?teste-grafico=leve':''),{timeout:60000});
-  assert.equal(await p.locator('meta[name=bh-build]').getAttribute('content'),'d418a1464a81eead');
+  assert.equal(await p.locator('meta[name=bh-build]').getAttribute('content'),'571574df104b22da');
   await p.getByRole('button',{name:/jogar como convidado/i}).click();
  if(route==='rotate'){await p.setViewportSize({width:844,height:390});}
   await clickPattern(/jogar solo/,'menu',210000);
@@ -90,6 +90,8 @@ function inspect(file){
   assert(!st.loss&&!errs.length);
   // UI evidence is independent of the raw telemetry mode; OCR must detect the visible normal mission menu.
   assert(result.hud.some(t=>/\bobjetivos\b/.test(norm(t))));
+  assert(result.hud.some(t=>/coletar|fusivel/.test(norm(t))));
+  assert(scrolled.some(x=>/dossie|igrejinha|chave.*lancha|chave.*carro|qg/.test(norm(x.text))));
   if(route==='small')assert(st.graphics===true);
   assert(st.worker);
   assert(st.samples.some(x=>route==='pampulha'?/pampulha/i.test(x.cenario):/pra.a sete/i.test(x.cenario)));

@@ -34,16 +34,18 @@ def pack(header,entries,dst):
 
 if __name__=='__main__':
  import base64,json
- root=pathlib.Path('dist');old='2f6d730468721790';new='d418a1464a81eead';p=root/f'bh-{old}.pck'
+ root=pathlib.Path('dist');old='2f6d730468721790';new='571574df104b22da';p=root/f'bh-{old}.pck'
  out=pathlib.Path('/tmp/base-original.pck');out.write_bytes(p.read_bytes()+(root/f'bh-{old}.pck.part1').read_bytes())
  header,entries,_=read(out); original=entries.copy()
  assert hashlib.sha256(entries['interface.gdc'][0]).hexdigest()=='7f07ed0f15ce580d9f83b914cfeb70a3e8b81467273860c3fe9364b04cd254ab'
  data=base64.b64decode(pathlib.Path('.github/guest-qa/interface-candidate.b64').read_text())
  entries['interface.gdc']=(data,0)
+ assert hashlib.sha256(entries['noite.gdc'][0]).hexdigest()=='163fb4bc860dd435aad127c102859680fff755c667f85acfc61268df20eecbc3'
+ entries['noite.gdc']=(base64.b64decode(pathlib.Path('.github/guest-qa/noite-candidate.b64').read_text()),0)
  out=pathlib.Path('/tmp/candidate.pck');n,sha=pack(header,entries,out)
- assert sha=='d418a1464a81eead783dcad06895071050ce92762a1b64740b9bf22887c650f4'
+ assert sha=='571574df104b22dad8b1f7b31b6b65b2e815b38d6fd1808b1b47243f6890b1f5'
  _,final,_=read(out)
- assert [k for k in original if original[k]!=final[k]]==['interface.gdc']
+ assert [k for k in original if original[k]!=final[k]]==['interface.gdc','noite.gdc']
  oldmanifest=json.loads((root/f'bh-{old}.pck.parts.json').read_text()); newmanifest={'name':f'bh-{new}.pck','bytes':n,'sha256':sha,'parts':[]}
  buf=out.read_bytes()
  for i,part in enumerate([buf[:75497472],buf[75497472:]]):
@@ -57,4 +59,4 @@ if __name__=='__main__':
    assert compact(oldmanifest) in s
    s=s.replace(compact(oldmanifest),compact(newmanifest))
   s=s.replace(old,new).replace(str(oldmanifest['bytes']),str(n));f.write_text(s)
- print('Isolated test overlay, one entry changed',sha)
+ print('Isolated test overlay, two entries changed',sha)
