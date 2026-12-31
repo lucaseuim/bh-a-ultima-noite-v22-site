@@ -803,9 +803,9 @@ function iniciarPerfil(){
  }
  let anterior=''
  try{anterior=localStorage.getItem('bh:ultimo-perfil')||''}catch{}
- let editou=false
- f.nome.addEventListener('input',()=>{editou=true;msg.textContent=""})
- f.senha.addEventListener?.('input',()=>{if(!ocupado)msg.textContent=''})
+ let editou=false,revisaoEntrada=0
+ f.nome.addEventListener('input',()=>{++revisaoEntrada;editou=true;msg.textContent=""})
+ f.senha.addEventListener?.('input',()=>{++revisaoEntrada;if(!ocupado)msg.textContent=''})
  nomesLocais().then(nomes=>{
   const lista=document.querySelector('#perfis-salvos')
   if(!lista)return
@@ -956,6 +956,7 @@ function iniciarPerfil(){
   ocupado=true;++geracaoSessao
   ocultar()
   msg.textContent='Aguarde…'
+  const tentativa={nome:f.nome.value,senha:f.senha.value,novo,revisao:revisaoEntrada}
   try{
    const nome=f.nome.value.trim()
    if(nome.length<3)throw Error('Digite pelo menos 3 caracteres no nome.')
@@ -975,6 +976,7 @@ function iniciarPerfil(){
    if(novo&&err.message===AVISO_EXISTE){
     // Não há perfil novo nem autenticação aqui. Volte a Entrar sem aviso
     // redundante, preservando o campo já digitado até o clique explícito.
+    if(f.nome.value!==tentativa.nome||f.senha.value!==tentativa.senha||novo!==tentativa.novo||revisaoEntrada!==tentativa.revisao){msg.textContent='';return}
     alternarCadastro(true)
     f.senha.focus()
    }else if(err.message===AVISO_ILEGIVEL){

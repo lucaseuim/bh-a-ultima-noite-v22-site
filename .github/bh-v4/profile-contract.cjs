@@ -80,6 +80,14 @@ const temp=()=>fs.mkdtempSync(path.join(os.tmpdir(),'bh-prof-contract-'+kind+'-'
   variant='candidate';await p.goto(base);await create(p,'QA_Duplicate',pass,false);await p.evaluate(()=>window.bhSalvar(64));await saved(p,'bh:perfil:qa_duplicate',64);
   const id='bh:perfil:qa_duplicate';await p.goto(base+'?duplicate');await p.locator('#msg').waitFor({state:'attached'});good('entrada normal sem aviso automático',await p.locator('#msg').textContent()==='');
   const untouched=await grab(p,id);
+  // Prolongue apenas a espera no fixture; depois execute o abrir real.
+  await p.locator('[name=troca]').click();await p.locator('[name=nome]').fill('QA_Duplicate');await p.locator('#senha').fill(pass);
+  await p.evaluate(()=>{const real=window.abrir;window.abrir=async(...args)=>{await new Promise(ok=>{window.__qaRelease=ok});try{return await real(...args)}finally{window.abrir=real;setTimeout(()=>{window.__qaSettled=true},0)}}});
+  await p.locator('[name=acessar]').click();await p.waitForFunction(()=>typeof window.__qaRelease==='function');
+  await p.locator('[name=nome]').fill('QA_Changed');await p.locator('#senha').fill('ChangedSynthetic-NotSubmitted!');await p.evaluate(()=>window.__qaRelease());await p.waitForFunction(()=>window.__qaSettled===true);
+  good('resultado assíncrono obsoleto não troca modo nem limpa campos',await p.locator('[name=acessar]').textContent()==='Cadastrar e jogar'&&await p.locator('[name=nome]').inputValue()==='QA_Changed'&&await p.locator('#senha').inputValue()==='ChangedSynthetic-NotSubmitted!'&&await p.locator('#msg').textContent()==='');
+  good('resultado obsoleto não libera partida, cria perfil ou altera cópias',await p.evaluate(()=>window.__starts===0&&window.bhPerfilAutenticado===null&&!localStorage.getItem('bh:perfil:qa_changed')&&!localStorage.getItem('bh:sessao-autorizada:v1'))&&JSON.stringify(await grab(p,id))===JSON.stringify(untouched)&&JSON.stringify(await grab(p,'bh:perfil:qa_changed'))===JSON.stringify({raw:null,backup:null}));
+  await p.locator('[name=troca]').click();
   async function duplicate(typed){
    await p.locator('[name=troca]').click();await p.locator('[name=nome]').fill('QA_Duplicate');await p.locator('#senha').fill(typed);await p.locator('[name=acessar]').click();
    await p.locator('[name=acessar]').filter({hasText:'Entrar'}).waitFor({timeout:40000});
