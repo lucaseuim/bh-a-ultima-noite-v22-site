@@ -969,7 +969,7 @@ function iniciarPerfil(){
     f.troca.onclick()
     msg.textContent='Perfil encontrado. Digite a senha original e toque em Entrar. Nenhum cadastro foi alterado.'
    }else if(err.message===AVISO_ILEGIVEL){
-    msg.textContent='Perfil encontrado. A segunda verificação também não abriu as cópias locais. Confira e digite a senha original manualmente, sem preenchimento automático. Não crie outro perfil nem apague dados. Use Mostrar senha para conferir.'
+    msg.textContent='Não foi possível entrar. Confira sua senha.'
    }else msg.textContent=err.message
 
   }

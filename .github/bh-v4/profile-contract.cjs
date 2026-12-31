@@ -6,6 +6,11 @@ const ROOT=process.cwd(), QA=path.join(ROOT,'.github/bh-v4/profile-fixtures');
 const read=(p)=>fs.readFileSync(path.join(ROOT,p),'utf8'), sha=s=>crypto.createHash('sha256').update(s).digest('hex');
 const old=fs.readFileSync(path.join(QA,'perfil-pre-enrollment.js'),'utf8'), legacy=fs.readFileSync(path.join(QA,'perfil-legacy.js'),'utf8'), prevSw=fs.readFileSync(path.join(QA,'worker-prior.js'),'utf8');
 const profile=read('dist/perfil.js'), full=read('dist/index.html'), nextSw=read('dist/index.service.worker.js');
+// Aviso extenso removido: rejeite a frase e variantes antigas no shell efetivo.
+const LOGIN_FAILURE='Não foi possível entrar. Confira sua senha.';
+const oldWarning=/segunda\s+verifica(?:ção|cao)|não\s+(?:abriu|foi possível abrir)\s+as\s+cópias\s+locais|digite\s+a\s+senha\s+original\s+manualmente/iu;
+for(const actual of [profile,full,nextSw])assert.doesNotMatch(actual,oldWarning);
+assert.ok(profile.includes(LOGIN_FAILURE));
 const deployment=read('.github/workflows/pages.yml');assert.match(deployment,/\n  profile_regression:\s*\n    uses: \.\/\.github\/workflows\/qa-login-regression\.yml/);assert.match(deployment,/\n  deploy:\s*\n    needs: profile_regression/);
 const pin=JSON.parse(read('.github/bh-v4/baseline.json')), form=/<form id="perfil"[\s\S]*?<\/form>/.exec(full)?.[0];assert.ok(form);
 const nextRef=/<script src="(perfil\.js\?[^"]+)"><\/script>/.exec(full)?.[1];assert.ok(nextRef);
@@ -51,7 +56,8 @@ const temp=()=>fs.mkdtempSync(path.join(os.tmpdir(),'bh-prof-contract-'+kind+'-'
   const legacyRaw=await grab(p,'bh:perfil:qa_old');good('legacy reais duas copias, sem rev',!!legacyRaw.raw&&!!legacyRaw.backup&&!Object.hasOwn(JSON.parse(legacyRaw.raw),'rev'));
   variant='candidate';await p.goto(base+'?upgrade=legacy');await login(p,'QA_old',pass);
   good('legacy autenticado, XP e retomada preserved',await p.evaluate(s=>window.bhPerfilAutenticado==='p:qa_old'&&window.bhXP===77&&localStorage.getItem('bh:retomar:3:p:qa_old')===s,cp));
-  await p.goto(base+'?upgrade=bad');const oldBytes=await grab(p,'bh:perfil:qa_old');await enter(p,'QA_old',pass.trim());await p.locator('#msg').filter({hasText:'Perfil encontrado'}).waitFor({timeout:40000});
+  await p.goto(base+'?upgrade=bad');const oldBytes=await grab(p,'bh:perfil:qa_old');await enter(p,'QA_old',pass.trim());await p.locator('#msg').filter({hasText:LOGIN_FAILURE}).waitFor({timeout:40000});
+  good('aviso curto exato, sem mensagem antiga',await p.locator('#msg').textContent()===LOGIN_FAILURE);
   good('senha diferente (trim) rejeitada, sem autorização',await p.evaluate(()=>window.__starts===0&&window.bhPerfilAutenticado===null));
   good('rejeição mantém as duas cópias byte iguais',JSON.stringify(await grab(p,'bh:perfil:qa_old'))===JSON.stringify(oldBytes));
   // Real read-only diagnosis using explicit route, no leaking values.
@@ -61,16 +67,27 @@ const temp=()=>fs.mkdtempSync(path.join(os.tmpdir(),'bh-prof-contract-'+kind+'-'
   let t=await p.locator('#diagnostico-resultado').textContent();good('diagnostico somente contagens, nenhum segredo ou ID',t.includes('autenticados: 1')&&!t.includes(pass)&&!t.includes('QA_old')&&!t.includes('bh:perfil:')&&!t.includes(diagBefore.raw));
   good('diagnostico não grava nenhuma cópia',JSON.stringify(await grab(p,'bh:perfil:qa_old'))===JSON.stringify(diagBefore));
  }finally{await c.close()}
+ // Corromper somente uma conta sintética em contexto isolado para provar falha segura.
+ ({c,p}=await open(temp()));try{
+  variant='candidate';await p.goto(base);await create(p,'QA_Broken',pass,false);await p.goto(base+'?broken');
+  const id='bh:perfil:qa_broken';await p.evaluate(async id=>{const raw=JSON.parse(localStorage.getItem(id));raw.dados[0]^=1;const damaged=JSON.stringify(raw);localStorage.setItem(id,damaged);const db=await new Promise((ok,err)=>{const r=indexedDB.open('bh-perfis-v1',1);r.onsuccess=()=>ok(r.result);r.onerror=()=>err(r.error)});try{await new Promise((ok,err)=>{const tx=db.transaction('perfis','readwrite');tx.objectStore('perfis').put(damaged,id);tx.oncomplete=ok;tx.onerror=()=>err(tx.error)})}finally{db.close()}},id);
+  const broken=await grab(p,id);await enter(p,'QA_Broken',pass);await p.locator('#msg').filter({hasText:LOGIN_FAILURE}).waitFor({timeout:40000});
+  good('duas cópias ilegíveis: aviso curto, sem autenticação',await p.locator('#msg').textContent()===LOGIN_FAILURE&&await p.evaluate(()=>window.__starts===0&&window.bhPerfilAutenticado===null));
+  good('duas cópias ilegíveis: bytes originais preservados',JSON.stringify(await grab(p,id))===JSON.stringify(broken));
+ }finally{await c.close()}
  // Previously published shell + real browser service worker upgrade + explicit remembered grant.
  const dir=temp();({c,p}=await open(dir));try{
   variant='prior';await p.goto(base);await create(p,'QA_Sess',pass2,true);await p.evaluate(()=>window.bhSalvar(42));await saved(p,'bh:perfil:qa_sess',42);await waitWorker(p,packName(prevSw));
   const grant=await p.evaluate(()=>localStorage.getItem('bh:sessao-autorizada:v1'));good('autorização anterior existe',/^[0-9a-f]{32}$/.test(grant));
+  await p.goto(base+'?old-warning');const priorBytes=await grab(p,'bh:perfil:qa_sess');await enter(p,'QA_Sess','InvalidSynthetic-Prior');await p.locator('#msg').filter({hasText:'A segunda verificação também não abriu as cópias locais'}).waitFor({timeout:40000});
+  good('repro do aviso antigo em release fixada, sem alteração de dados',await p.evaluate(()=>window.__starts===0)&&JSON.stringify(await grab(p,'bh:perfil:qa_sess'))===JSON.stringify(priorBytes));
   await p.goto(base+'?race=1&old');await p.waitForTimeout(450);good('repro deterministico: versão anterior oculta sessão após toque',await p.locator('#sessao-continuar').isHidden());
   variant='candidate';await p.goto(base+'?race=1&new');await p.locator('#sessao-continuar').waitFor({state:'visible',timeout:30000});
   good('candidata mantém opção de sessão depois de interação',await p.locator('#senha').isVisible());good('não entra sem toque explícito',await p.evaluate(()=>window.__starts===0&&window.bhPerfilAutenticado===null));
   await waitWorker(p,packName(nextSw));good('service worker real ativa cache novo',await p.evaluate(n=>caches.keys().then(x=>x.some(k=>k.endsWith(n))),packName(nextSw)));
   await p.locator('[name=nome]').fill('QA_Sess');await p.locator('#senha').fill('InvalidSynthetic-QA');const bad=await grab(p,'bh:perfil:qa_sess');await p.locator('[name=acessar]').click();
-  await p.locator('#msg').filter({hasText:'Perfil encontrado'}).waitFor({timeout:40000});
+  await p.locator('#msg').filter({hasText:LOGIN_FAILURE}).waitFor({timeout:40000});
+  good('aviso curto exato com sessão válida',await p.locator('#msg').textContent()===LOGIN_FAILURE);
   await p.locator('#sessao-continuar').waitFor({state:'visible',timeout:30000});good('senha errada não entra nem elimina sessão válida',await p.evaluate(g=>window.__starts===0&&window.bhPerfilAutenticado===null&&localStorage.getItem('bh:sessao-autorizada:v1')===g,grant));
   good('senha errada não sobrescreve perfil',JSON.stringify(await grab(p,'bh:perfil:qa_sess'))===JSON.stringify(bad));
   await resume(p);good('continuação EXPLÍCITA autentica chave e mantém XP42',await p.evaluate(()=>window.bhPerfilAutenticado==='p:qa_sess'&&window.bhXP===42));

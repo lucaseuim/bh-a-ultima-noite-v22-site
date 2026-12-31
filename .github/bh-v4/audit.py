@@ -69,6 +69,11 @@ def verify_profile_gate(pin):
     w=pathlib.Path("dist/index.service.worker.js").read_text()
     scripts=re.findall(r'<script[^>]+src=["\'](perfil\.js[^"\']*)["\']',h)
     check(len(scripts)==1 and "bh-profile="+pin["files"]["perfil.js"][:16] in scripts[0] and w.count('"'+scripts[0]+'"')==1,"profile_shell")
+    profile=pathlib.Path("dist/perfil.js").read_text()
+    old_warning=re.compile(r"segunda\s+verifica(?:ção|cao)|não\s+(?:abriu|foi possível abrir)\s+as\s+cópias\s+locais|digite\s+a\s+senha\s+original\s+manualmente",re.I)
+    check(not any(old_warning.search(text) for text in (h,w,profile)),"profile_warning")
+    check("LOGIN_FAILURE" in tests.read_text() and "oldWarning" in tests.read_text(),"profile_warning")
+    print("BH_V4_PROFILE_WARNING_GUARD")
     print("BH_V4_PROFILE_GATE_REQUIRED")
 def run():
     pin=json.loads(pathlib.Path(__file__).with_name("baseline.json").read_text())
