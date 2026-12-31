@@ -8,7 +8,7 @@ const old=fs.readFileSync(path.join(QA,'perfil-pre-enrollment.js'),'utf8'), lega
 const profile=read('dist/perfil.js'), full=read('dist/index.html'), nextSw=read('dist/index.service.worker.js');
 // Aviso extenso removido: rejeite a frase e variantes antigas no shell efetivo.
 const LOGIN_FAILURE='Não foi possível entrar. Confira sua senha.';
-const oldWarning=/segunda\s+verifica(?:ção|cao)|não\s+(?:abriu|foi possível abrir)\s+as\s+cópias\s+locais|digite\s+a\s+senha\s+original\s+manualmente/iu;
+const oldWarning=/perfil\s+(?:encontrado|localizado)|segunda\s+verifica(?:ção|cao)|não\s+(?:abriu|foi possível abrir)\s+as\s+cópias\s+locais|digite\s+a\s+senha\s+original\s+manualmente/iu;
 for(const actual of [profile,full,nextSw])assert.doesNotMatch(actual,oldWarning);
 assert.ok(profile.includes(LOGIN_FAILURE));
 const deployment=read('.github/workflows/pages.yml');assert.match(deployment,/\n  profile_regression:\s*\n    uses: \.\/\.github\/workflows\/qa-login-regression\.yml/);assert.match(deployment,/\n  deploy:\s*\n    needs: profile_regression/);
@@ -25,13 +25,13 @@ assert.equal(sha(prevSw),'6f8cf221551f2734f300a83cacf60e2d62b70c918cb7dfd3b56ba3
 let variant='prior',checks=0,errors=[];
 const cp=JSON.stringify({owner:'p:qa_old',sentinel:'synthetic-checkpoint-preserved'}), pass='Synthetic QA — e\u0301  ', pass2='Different syntheticQA !';
 const codeFor=(ref)=>ref==='legacy-profile.js'?legacy:ref===oldRef?old:ref===nextRef?profile:null;
-function pageHtml(ref,{race=false,sw=false}={}){const r=race?'<script>document.querySelector("[name=nome]").dispatchEvent(new Event("pointerdown"))</script>':'';const reg=sw?'<script>window.qaRegistration=navigator.serviceWorker.register("index.service.worker.js",{updateViaCache:"none"});</script>':'';return '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body><section id="entrada">'+form+'</section><script>window.__starts=0;window.jogarBH=()=>{window.__starts++}</script><script src="'+ref+'"></script>'+r+reg+'</body></html>'}
+function pageHtml(ref,{race=false,sw=false,autofill=false}={}){const r=race?'<script>document.querySelector("[name=nome]").dispatchEvent(new Event("pointerdown"))</script>':'';const silent=autofill?'<script>document.querySelector("[name=nome]").value="QA_Duplicate";document.querySelector("#senha").value='+JSON.stringify(pass)+';</script>':'';const reg=sw?'<script>window.qaRegistration=navigator.serviceWorker.register("index.service.worker.js",{updateViaCache:"none"});</script>':'';return '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body><section id="entrada">'+form+'</section><script>window.__starts=0;window.jogarBH=()=>{window.__starts++}</script><script src="'+ref+'"></script>'+r+silent+reg+'</body></html>'}
 function good(label,v){assert.ok(v,label);checks++;console.log('PASS',kind,label)}
 function packName(sw){return /const CACHE_VERSION = '([^']+)'/.exec(sw)[1]}
 const scope='/bh-a-ultima-noite-v22-site/';
 const server=http.createServer((req,res)=>{const u=new URL(req.url,'http://localhost');if(!u.pathname.startsWith(scope)){res.writeHead(404);return res.end()};const leaf=u.pathname.slice(scope.length)+u.search;
  let body='',ct='text/plain';
- if(u.pathname===scope||u.pathname===scope+'index.html'){ct='text/html';body=pageHtml(variant==='legacy'?'legacy-profile.js':variant==='prior'?oldRef:nextRef,{race:u.searchParams.get('race')==='1',sw:variant!=='legacy'});}
+ if(u.pathname===scope||u.pathname===scope+'index.html'){ct='text/html';body=pageHtml(variant==='legacy'?'legacy-profile.js':variant==='prior'?oldRef:nextRef,{race:u.searchParams.get('race')==='1',sw:variant!=='legacy',autofill:u.searchParams.get('autofill')==='1'});}
  else if(codeFor(leaf)!==null){ct='application/javascript';body=codeFor(leaf)}
  else if(u.pathname===scope+'index.service.worker.js'){ct='application/javascript';body=variant==='prior'?prevSw:nextSw}
  else if(u.pathname===scope+'index.offline.html'){ct='text/html';body='OFFLINE TEST FIXTURE'}
@@ -74,6 +74,24 @@ const temp=()=>fs.mkdtempSync(path.join(os.tmpdir(),'bh-prof-contract-'+kind+'-'
   const broken=await grab(p,id);await enter(p,'QA_Broken',pass);await p.locator('#msg').filter({hasText:LOGIN_FAILURE}).waitFor({timeout:40000});
   good('duas cópias ilegíveis: aviso curto, sem autenticação',await p.locator('#msg').textContent()===LOGIN_FAILURE&&await p.evaluate(()=>window.__starts===0&&window.bhPerfilAutenticado===null));
   good('duas cópias ilegíveis: bytes originais preservados',JSON.stringify(await grab(p,id))===JSON.stringify(broken));
+ }finally{await c.close()}
+ // Cadastro duplicado: não escreva perfil, não limpe senha, não entre sem clique.
+ ({c,p}=await open(temp()));try{
+  variant='candidate';await p.goto(base);await create(p,'QA_Duplicate',pass,false);await p.evaluate(()=>window.bhSalvar(64));await saved(p,'bh:perfil:qa_duplicate',64);
+  const id='bh:perfil:qa_duplicate';await p.goto(base+'?duplicate');await p.locator('#msg').waitFor({state:'attached'});good('entrada normal sem aviso automático',await p.locator('#msg').textContent()==='');
+  const untouched=await grab(p,id);
+  async function duplicate(typed){
+   await p.locator('[name=troca]').click();await p.locator('[name=nome]').fill('QA_Duplicate');await p.locator('#senha').fill(typed);await p.locator('[name=acessar]').click();
+   await p.locator('[name=acessar]').filter({hasText:'Entrar'}).waitFor({timeout:40000});
+   good('cadastro duplicado volta a Entrar sem aviso e mantém senha mascarada',await p.locator('#msg').textContent()===''&&await p.locator('#senha').inputValue()===typed&&await p.locator('#senha').getAttribute('type')==='password'&&await p.locator('#senha').getAttribute('autocomplete')==='current-password');
+   good('cadastro duplicado não autentica nem grava dados',await p.evaluate(()=>window.__starts===0&&window.bhPerfilAutenticado===null)&&JSON.stringify(await grab(p,id))===JSON.stringify(untouched));
+  }
+  await duplicate('Wrong-Synthetic-Duplicate!');await p.locator('[name=acessar]').click();await p.locator('#msg').filter({hasText:LOGIN_FAILURE}).waitFor({timeout:40000});good('senha errada em Entrar continua falhando, sem sobrescrever',await p.evaluate(()=>window.__starts===0&&window.bhPerfilAutenticado===null)&&JSON.stringify(await grab(p,id))===JSON.stringify(untouched));
+  await duplicate(pass);await p.locator('#sessao-lembrar').check();await p.locator('[name=acessar]').click();await waitStart(p);good('senha original mantida autentica só por Entrar explícito e XP64',await p.evaluate(()=>window.bhPerfilAutenticado==='p:qa_duplicate'&&window.bhXP===64));
+  const grant2=await p.evaluate(()=>localStorage.getItem('bh:sessao-autorizada:v1'));good('sessão legitimamente criada após Entrar',/^[0-9a-f]{32}$/.test(grant2));
+  await p.goto(base+'?autofill=1');await p.locator('#sessao-continuar').waitFor({state:'visible',timeout:30000});
+  good('autofill silencioso mantém campo e senha, sem autenticar automaticamente',await p.locator('#senha').isVisible()&&await p.locator('#senha').inputValue()===pass&&await p.locator('#msg').textContent()===''&&await p.evaluate(()=>window.__starts===0&&window.bhPerfilAutenticado===null));
+  await p.locator('#sessao-lembrar').check();await p.locator('[name=acessar]').click();await waitStart(p);good('autofill correto autentica por ação explícita com XP64',await p.evaluate(()=>window.bhPerfilAutenticado==='p:qa_duplicate'&&window.bhXP===64));
  }finally{await c.close()}
  // Previously published shell + real browser service worker upgrade + explicit remembered grant.
  const dir=temp();({c,p}=await open(dir));try{

@@ -2,7 +2,7 @@ name: QA login cross-version
 on:
   workflow_call:
   push:
-    branches: [dot/login-regression-lock-20261229, dot/login-regression-lock-final-20261229, dot/login-warning-permanente-20261231]
+    branches: [dot/login-regression-lock-20261229, dot/login-regression-lock-final-20261229, dot/login-warning-permanente-20261231, dot/login-duplicado-autofill-20261231]
 permissions:
   contents: read
 jobs:

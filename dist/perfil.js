@@ -855,7 +855,11 @@ function iniciarPerfil(){
    // O preenchimento ou toque não deve esconder uma autorização real já
    // existente. Preserve o formulário e ofereça continuação EXPLÍCITA;
    // continuarSessaoPerfil continuará verificando grant, chave e réplicas.
-   modoSessao(s,permitirCompacta&&!interagiuSessao&&!diagnosticoSolicitado)
+   // Alguns preenchimentos automáticos não emitem eventos de entrada.
+   // Não compacte nem limpe o formulário que já contém credenciais ou
+   // nome de outra conta; a sessão autorizada continua sendo opcional.
+   const entradaPreenchida=!!f.senha.value||!!(s&&f.nome.value&&'bh:perfil:'+f.nome.value.trim().toLowerCase()!==s.id)
+   modoSessao(s,permitirCompacta&&!interagiuSessao&&!diagnosticoSolicitado&&!entradaPreenchida)
   }catch{}
  }
  if(painel&&continuar&&sair){
@@ -890,7 +894,7 @@ function iniciarPerfil(){
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)ocultar()})
  }
- f.troca.onclick=()=>{
+ function alternarCadastro(preservarSenha=false){
   if(kingSolicitado){msg.textContent='Use o perfil Lucas já existente.';return}
   if(ocupado)return
   ocultar()
@@ -901,9 +905,12 @@ function iniciarPerfil(){
   f.troca.textContent=novo?'Já tenho perfil':'Criar perfil'
   f.acessar.textContent=novo?'Cadastrar e jogar':'Entrar'
   f.senha.autocomplete=novo?'new-password':'current-password'
-  f.senha.value=''
+  // Ao escolher manualmente outro modo, limpe a senha. Ao retornar de
+  // uma tentativa de cadastro duplicado, mantenha apenas o campo atual.
+  if(!preservarSenha)f.senha.value=''
   msg.textContent=novo?'Use uma senha exclusiva de 8 ou mais caracteres.':''
  }
+ f.troca.onclick=()=>alternarCadastro()
  function iniciar(conta,nome=''){
   // A autenticação de uma cópia não identifica o dono do checkpoint que
   // usa somente o nome. Não abra a partida enquanto essa identidade é ambígua.
@@ -966,8 +973,10 @@ function iniciarPerfil(){
   }catch(err){
    ocupado=false
    if(novo&&err.message===AVISO_EXISTE){
-    f.troca.onclick()
-    msg.textContent='Perfil encontrado. Digite a senha original e toque em Entrar. Nenhum cadastro foi alterado.'
+    // Não há perfil novo nem autenticação aqui. Volte a Entrar sem aviso
+    // redundante, preservando o campo já digitado até o clique explícito.
+    alternarCadastro(true)
+    f.senha.focus()
    }else if(err.message===AVISO_ILEGIVEL){
     msg.textContent='Não foi possível entrar. Confira sua senha.'
    }else msg.textContent=err.message
