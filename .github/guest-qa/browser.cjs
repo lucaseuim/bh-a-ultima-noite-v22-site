@@ -58,7 +58,10 @@ function inspect(file){
   let result={route,st,menu:menu.map(x=>x.text),hud:l.map(x=>x.text),errs};
   console.log('GUEST_RESULT',JSON.stringify(result));fs.writeFileSync(dir+'/'+route+'.json',JSON.stringify(result,null,2));assert(st.guest&&st.owner==='guest');
   assert.strictEqual(st.mode,route==='visit');
-  assert(st.samples.length>=2&&st.samples.every(x=>x.modo===(route==='visit'?'visita':'partida')&&x.online===false));
+  assert(st.samples.length>=2&&st.samples.every(x=>x.modo===(route==='visit'?'visita':'sobreviver')&&x.online===false));
   assert(!st.loss&&!errs.length);
+  // UI evidence is independent of the raw telemetry mode; OCR must detect the visible normal mission menu.
+  assert.strictEqual(result.hud.some(t=>/\bobjetivos\b/.test(norm(t))),route!=='visit');
+  assert.strictEqual(result.hud.some(t=>/\bcoletar\b/.test(norm(t))),route!=='visit');
  }finally{await b.close()}
 })().catch(e=>{console.error(e.stack);process.exitCode=1});
