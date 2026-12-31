@@ -1,0 +1,43 @@
+name: QA isolado convidado retomada na mesma aba
+on:
+  push:
+    branches: ["dot/qa-guest-resume-571574-20261231"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gameplay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 26
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/guest-qa/
+      - name: Verifica pacote exato e testa HUD por interface real
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          u="https://raw.githubusercontent.com/lucaseuim/bh-a-ultima-noite-v22-site/26ce7ac2b86191fdae95315f8e4107151d9c2f3e/dist"
+          for f in index.html index.js motor.bin index.audio.worklet.js index.audio.position.worklet.js perfil.js identidade-aba.js radio.js radio-jatinho.js index.manifest.json index.service.worker.js index.offline.html rua.png menu-praca-sete.png index.png index.144x144.png index.180x180.png index.512x512.png index.apple-touch-icon.png index.icon.png apple-touch-icon.png bh-571574df104b22da.pck bh-571574df104b22da.pck.part1 bh-571574df104b22da.pck.parts.json; do
+            curl -fsSL --retry 2 "$u/$f" -o "dist/$f"
+          done
+          cat dist/bh-571574df104b22da.pck dist/bh-571574df104b22da.pck.part1 | sha256sum | tee /tmp/pack.sha
+          grep -q '^571574df104b22dad8b1f7b31b6b65b2e815b38d6fd1808b1b47243f6890b1f5 ' /tmp/pack.sha
+          if ! command -v tesseract >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr; fi
+          cd .github/guest-qa
+          npm install --no-save --ignore-scripts playwright@1.57.0
+          cd ../..
+          python3 -m http.server 8778 --bind 127.0.0.1 --directory "$PWD" >/tmp/bh-guest-http.log 2>&1 &
+          export CHROME="$(which google-chrome)"
+          node .github/guest-qa/resume.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guest-resume-571574
+          path: qa-results/
+          if-no-files-found: warn
+          retention-days: 1
