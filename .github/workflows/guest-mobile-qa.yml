@@ -1,0 +1,47 @@
+name: QA convidado HUD móvel e rotação
+on:
+  push:
+    branches: ["dot/qa-convidado-hud-20261231"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gameplay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        route: [small, rotate, pampulha]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/guest-qa/
+      - name: Verifica pacote exato e testa HUD por interface real
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          u="https://raw.githubusercontent.com/lucaseuim/bh-a-ultima-noite-v22-site/380084c3e15e15d227c8c20f7bf0aa2df0ced08b/dist"
+          for f in index.html index.js motor.bin index.audio.worklet.js index.audio.position.worklet.js perfil.js identidade-aba.js radio.js radio-jatinho.js index.manifest.json index.service.worker.js index.offline.html rua.png menu-praca-sete.png index.png index.144x144.png index.180x180.png index.512x512.png index.apple-touch-icon.png index.icon.png apple-touch-icon.png bh-2f6d730468721790.pck bh-2f6d730468721790.pck.part1 bh-2f6d730468721790.pck.parts.json; do
+            curl -fsSL --retry 2 "$u/$f" -o "dist/$f"
+          done
+          cat dist/bh-2f6d730468721790.pck dist/bh-2f6d730468721790.pck.part1 | sha256sum | tee /tmp/pack.sha
+          grep -q '^2f6d730468721790a4dc825b7ed8eb52cb67570de7a3c8cb6c4995cbfed3c343 ' /tmp/pack.sha
+          if ! command -v tesseract >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr; fi
+          cd .github/guest-qa
+          npm install --no-save --ignore-scripts playwright@1.57.0
+          cd ../..
+          python3 -m http.server 8778 --bind 127.0.0.1 --directory "$PWD" >/tmp/bh-guest-http.log 2>&1 &
+          export CHROME="$(which google-chrome)"
+          node .github/guest-qa/mobile.cjs ${{ matrix.route }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guest-mobile-${{ matrix.route }}
+          path: qa-results/
+          if-no-files-found: warn
+          retention-days: 1
