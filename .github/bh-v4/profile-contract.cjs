@@ -79,9 +79,8 @@ const temp=()=>fs.mkdtempSync(path.join(os.tmpdir(),'bh-prof-contract-'+kind+'-'
  const dir=temp();({c,p}=await open(dir));try{
   variant='prior';await p.goto(base);await create(p,'QA_Sess',pass2,true);await p.evaluate(()=>window.bhSalvar(42));await saved(p,'bh:perfil:qa_sess',42);await waitWorker(p,packName(prevSw));
   const grant=await p.evaluate(()=>localStorage.getItem('bh:sessao-autorizada:v1'));good('autorização anterior existe',/^[0-9a-f]{32}$/.test(grant));
-  await p.goto(base+'?old-warning');const priorBytes=await grab(p,'bh:perfil:qa_sess');await enter(p,'QA_Sess','InvalidSynthetic-Prior');await p.locator('#msg').filter({hasText:'A segunda verificação também não abriu as cópias locais'}).waitFor({timeout:40000});
+  await p.goto(base+'?race=1&old-warning');await p.waitForTimeout(450);good('repro deterministico: versão anterior oculta sessão após toque',await p.locator('#sessao-continuar').isHidden());const priorBytes=await grab(p,'bh:perfil:qa_sess');await enter(p,'QA_Sess','InvalidSynthetic-Prior');await p.locator('#msg').filter({hasText:'A segunda verificação também não abriu as cópias locais'}).waitFor({timeout:40000});
   good('repro do aviso antigo em release fixada, sem alteração de dados',await p.evaluate(()=>window.__starts===0)&&JSON.stringify(await grab(p,'bh:perfil:qa_sess'))===JSON.stringify(priorBytes));
-  await p.goto(base+'?race=1&old');await p.waitForTimeout(450);good('repro deterministico: versão anterior oculta sessão após toque',await p.locator('#sessao-continuar').isHidden());
   variant='candidate';await p.goto(base+'?race=1&new');await p.locator('#sessao-continuar').waitFor({state:'visible',timeout:30000});
   good('candidata mantém opção de sessão depois de interação',await p.locator('#senha').isVisible());good('não entra sem toque explícito',await p.evaluate(()=>window.__starts===0&&window.bhPerfilAutenticado===null));
   await waitWorker(p,packName(nextSw));good('service worker real ativa cache novo',await p.evaluate(n=>caches.keys().then(x=>x.some(k=>k.endsWith(n))),packName(nextSw)));
