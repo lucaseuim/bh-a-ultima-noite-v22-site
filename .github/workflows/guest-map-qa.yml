@@ -1,0 +1,39 @@
+name: QA convidado e mapa
+on:
+  push:
+    branches: ["dot/qa-convidado-missoes-20261231"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gameplay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        route: [default, circuit, visit]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verifica pacote exato e abre navegador de software
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat dist/bh-2f6d730468721790.pck dist/bh-2f6d730468721790.pck.part1 | sha256sum | tee /tmp/pack.sha
+          grep -q '^2f6d730468721790a4dc825b7ed8eb52cb67570de7a3c8cb6c4995cbfed3c343 ' /tmp/pack.sha
+          if ! command -v tesseract >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr; fi
+          cd .github/guest-qa
+          npm install --no-save --ignore-scripts playwright@1.57.0
+          cd ../..
+          python3 -m http.server 8778 --bind 127.0.0.1 --directory "$PWD" >/tmp/bh-guest-http.log 2>&1 &
+          export CHROME="$(which google-chrome)"
+          node .github/guest-qa/browser.cjs ${{ matrix.route }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guest-map-${{ matrix.route }}
+          path: qa-results/
+          if-no-files-found: warn
+          retention-days: 1
