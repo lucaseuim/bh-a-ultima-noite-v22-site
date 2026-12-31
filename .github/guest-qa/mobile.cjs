@@ -25,11 +25,12 @@ function inspect(file){
  async function find(pattern,name,wait=150000){
   const t=Date.now();while(Date.now()-t<wait){
    let l=await shot(name+'-'+(++ordinal));let m=l.find(x=>pattern.test(norm(x.text)));
-   if(!m&&route==='small'&&['solo-menu','sobreviver'].includes(name)){
+   if(!m&&['small','pampulha'].includes(route)&&['menu','solo-menu','sobreviver'].includes(name)){
     let file=dir+'/'+route+'-'+name+'-'+ordinal+'.png';
-    let crop=cp.execFileSync('python3',['-c','from PIL import Image,ImageOps;import sys;im=ImageOps.autocontrast(Image.open(sys.argv[1]).convert("L").crop((90,195,350,245)));im.resize((520,100)).save(sys.stdout.buffer,format="PNG")',file]);
+    let box=name==='menu'?(route==='pampulha'?[270,600,490,668]:[190,515,420,605]):(route==='pampulha'?[100,220,420,290]:[90,195,350,245]);
+    let crop=cp.execFileSync('python3',['-c','from PIL import Image,ImageOps;import sys;im=ImageOps.autocontrast(Image.open(sys.argv[1]).convert("L").crop(tuple(map(int,sys.argv[2:6]))));im.resize((im.width*2,im.height*2)).save(sys.stdout.buffer,format="PNG")',file,...box.map(String)]);
     let seen=cp.execFileSync('tesseract',['stdin','stdout','--psm','7'],{input:crop,encoding:'utf8',stdio:['pipe','pipe','ignore']});
-    if(/sobreviver/.test(norm(seen)))m={text:seen.trim(),x:90,r:350,y:195,b:245};
+    if(pattern.test(norm(seen)))m={text:seen.trim(),x:box[0],y:box[1],r:box[2],b:box[3]};
    }
    if(m)return [m,l];if(await p.evaluate(()=>window.qaLoss>0))throw Error('WebGL context lost');await p.waitForTimeout(3000)
   }throw Error('target UI not found '+name);
