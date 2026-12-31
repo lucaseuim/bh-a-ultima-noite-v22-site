@@ -25,6 +25,12 @@ function inspect(file){
  async function find(pattern,name,wait=150000){
   const t=Date.now();while(Date.now()-t<wait){
    let l=await shot(name+'-'+(++ordinal));let m=l.find(x=>pattern.test(norm(x.text)));
+   if(!m&&route==='small'&&['solo-menu','sobreviver'].includes(name)){
+    let file=dir+'/'+route+'-'+name+'-'+ordinal+'.png';
+    let crop=cp.execFileSync('python3',['-c','from PIL import Image,ImageOps;import sys;im=ImageOps.autocontrast(Image.open(sys.argv[1]).convert("L").crop((90,195,350,245)));im.resize((520,100)).save(sys.stdout.buffer,format="PNG")',file]);
+    let seen=cp.execFileSync('tesseract',['stdin','stdout','--psm','7'],{input:crop,encoding:'utf8',stdio:['pipe','pipe','ignore']});
+    if(/sobreviver/.test(norm(seen)))m={text:seen.trim(),x:90,r:350,y:195,b:245};
+   }
    if(m)return [m,l];if(await p.evaluate(()=>window.qaLoss>0))throw Error('WebGL context lost');await p.waitForTimeout(3000)
   }throw Error('target UI not found '+name);
  }
@@ -33,7 +39,7 @@ function inspect(file){
  }
  try{
   await p.goto('http://127.0.0.1:8778/dist/'+(route==='small'?'?teste-grafico=leve':''),{timeout:60000});
-  assert.equal(await p.locator('meta[name=bh-build]').getAttribute('content'),'2f6d730468721790');
+  assert.equal(await p.locator('meta[name=bh-build]').getAttribute('content'),'d418a1464a81eead');
   await p.getByRole('button',{name:/jogar como convidado/i}).click();
  if(route==='rotate'){await p.setViewportSize({width:844,height:390});}
   await clickPattern(/jogar solo/,'menu',210000);
@@ -66,7 +72,18 @@ function inspect(file){
   // Open the objective list via its actual visible canvas button. Important for distinguishing guide from list layout.
   await clickPattern(/objetivos/,'objective-button',60000);
   const panel=await shot('objective-panel');
-  let result={route,st,menu:menu.map(x=>x.text),hud:l.map(x=>x.text),panel:panel.map(x=>x.text),errs};
+  let gui=panel.find(x=>/guiar.*(resgate|fuga)/.test(norm(x.text)));
+  if(!gui)throw Error("route button not visible in fixed panel");
+  const session=await ctx.newCDPSession(p);
+  const sx=route==='small'?145:180, sy=(gui.y/2)-18, ey=108;
+  await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:sx,y:sy}]});
+  for(let i=1;i<=10;i++){await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:sx,y:sy+(ey-sy)*i/10}]});await p.waitForTimeout(65)}
+  await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await p.waitForTimeout(1800);
+  const scrolled=await shot('objective-scroll');
+  assert(scrolled.some(x=>/guiar.*(resgate|fuga)/.test(norm(x.text))));
+  assert(panel.slice(0,10).map(x=>x.text).join()!=scrolled.slice(0,10).map(x=>x.text).join(),"scroll did not change OCR");
+  let result={route,st,scrolled:scrolled.map(x=>x.text),menu:menu.map(x=>x.text),hud:l.map(x=>x.text),panel:panel.map(x=>x.text),errs};
   console.log('GUEST_RESULT',JSON.stringify(result));fs.writeFileSync(dir+'/'+route+'.json',JSON.stringify(result,null,2));assert(st.guest&&st.owner==='guest');
   assert.strictEqual(st.mode,false);
   assert(st.samples.length>=2&&st.samples.every(x=>x.modo==='sobreviver'&&x.online===false));
