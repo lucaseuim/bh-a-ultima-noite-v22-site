@@ -1,0 +1,37 @@
+name: QA WebGL inicial - contexto e mesmo framebuffer
+on:
+  push:
+    branches: ["qa/contexto-inicial-webgl-571574-20270101"]
+permissions:
+  contents: read
+jobs:
+  gameplay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/contexto-qa/
+      - name: Verificar distribuição idêntica e testar entrada real sem rede externa
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p base candidate
+          u="https://raw.githubusercontent.com/lucaseuim/bh-a-ultima-noite-v22-site/df611f9f3f01a9ba137653c86eaa09cb9cea932f/dist"
+          c="https://raw.githubusercontent.com/lucaseuim/bh-a-ultima-noite-v22-site/81504db480eb70a90fbdaa5107dff6fec42961ba/dist"
+          for f in index.html index.js motor.bin index.audio.worklet.js index.audio.position.worklet.js perfil.js identidade-aba.js radio.js radio-jatinho.js index.manifest.json index.service.worker.js index.offline.html rua.png menu-praca-sete.png index.png index.144x144.png index.180x180.png index.512x512.png index.apple-touch-icon.png index.icon.png apple-touch-icon.png bh-571574df104b22da.pck bh-571574df104b22da.pck.part1 bh-571574df104b22da.pck.parts.json; do
+            curl -fsSL --retry 2 "$u/$f" -o "base/$f"
+            if [ "$f" = index.html ] || [ "$f" = index.service.worker.js ]; then curl -fsSL --retry 2 "$c/$f" -o "candidate/$f"; else ln "base/$f" "candidate/$f"; fi
+          done
+          cat base/bh-571574df104b22da.pck base/bh-571574df104b22da.pck.part1 | sha256sum | grep '^571574df104b22dad8b1f7b31b6b65b2e815b38d6fd1808b1b47243f6890b1f5 '
+          sha256sum base/index.html candidate/index.html candidate/index.service.worker.js
+          sha256sum candidate/index.html | grep '^1723b7fd429bc5f71a2ca3d9b351fe2c7e8909adacce2dea54f1fc951db4a842 '
+          sha256sum candidate/index.service.worker.js | grep '^2a7aba4a76c4e928969942f4a5e9f561ec465cf8675cdc9f895d810b2d2d359d '
+          if ! command -v tesseract >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr; fi
+          npm install --prefix "$RUNNER_TEMP/bh-context-qa" --no-audit --no-fund --ignore-scripts playwright@1.57.0
+          python3 -m http.server 8779 --bind 127.0.0.1 --directory "$PWD" > /tmp/bh-context-http.log 2>&1 &
+          export CHROME="$(which google-chrome)"
+          NODE_PATH="$RUNNER_TEMP/bh-context-qa/node_modules" node .github/contexto-qa/startup.cjs
