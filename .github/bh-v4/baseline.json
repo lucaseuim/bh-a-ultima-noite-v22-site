@@ -1,5 +1,5 @@
 {
-  "pages": "26ce7ac2b86191fdae95315f8e4107151d9c2f3e",
+  "pages": "df611f9f3f01a9ba137653c86eaa09cb9cea932f",
   "pack": "571574df104b22dad8b1f7b31b6b65b2e815b38d6fd1808b1b47243f6890b1f5",
   "bytes": 144157728,
   "files": {
@@ -9,10 +9,10 @@
     "identidade-aba.js": "05a24b671073930fb1409d2f32b0625d8c2be8d78a3328175730b4bc8cc00f25",
     "index.audio.position.worklet.js": "be33985bc7160d6bf9646f259cd86b259cd67b02ccb297ee5c44f8ac84327bc8",
     "index.audio.worklet.js": "5b476a9c9ce642c0ee4256436d1bc31d9c38f868aca0f9a8e2a57c18d2dec2a3",
-    "index.html": "c448b02c46b64f7821cb7d3eee2f462d6fdf26577af06cab7016e74ac7e05a73",
+    "index.html": "1723b7fd429bc5f71a2ca3d9b351fe2c7e8909adacce2dea54f1fc951db4a842",
     "index.js": "132330ce50be53f16cb7442af5cf7172e76a43b67e4315071b21f06a065abda6",
     "index.manifest.json": "18f8027f06571767a682491816be85554019305297af7e16fce8daec4f37be06",
-    "index.service.worker.js": "d0f4a2627df537bbb3c16e274bbcfa2b2842b312b93403e97fda3decfd32c9b2",
+    "index.service.worker.js": "2a7aba4a76c4e928969942f4a5e9f561ec465cf8675cdc9f895d810b2d2d359d",
     "motor.bin": "2862a06f11ad1579c4ceb764f724013c1e62f8916d5d8d237fe5ee209c76f56e",
     "perfil.js": "bf6cf255c2738fe014176040d96d992bb7b3adb3c24631300f550bcc9e1eb764",
     "radio-jatinho.js": "a615a36d4411a06aa77ef4a111d7535db704aa435b9b99d42c611343b595dc0e",

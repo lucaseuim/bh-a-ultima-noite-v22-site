@@ -4,7 +4,7 @@
 // Incrementing CACHE_VERSION will kick off the install event and force
 // previously cached resources to be updated from the network.
 /** @type {string} */
-const CACHE_VERSION = 'bh-571574df104b22da-shell571574df104b22da-login14-bf6cf255c2738fe0';
+const CACHE_VERSION = 'bh-571574df104b22da-shell1723b7fd429bc5f7-login14-bf6cf255c2738fe0';
 /** @type {string} */
 const CACHE_PREFIX = 'BH — A Última No-sw-cache-';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;

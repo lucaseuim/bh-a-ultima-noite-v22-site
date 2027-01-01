@@ -363,6 +363,17 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
   // Não registra conta, apelido, código de sala, senha, chat ou checkpoint.
   const diagKey = "bh:diag-render:v1", diagLossKey = "bh:diag-render:last-loss:v1";
   let perfRing = [], lastAction = "";
+  let inicioCarga = Date.now();
+  let faseCarga = "shell", progressoCarga = 0;
+  const fasesCarga = new Set(["shell","verificando-graficos","baixando-motor-pck","iniciando-motor","motor-iniciado","menu","preparando-cidade","primeiros-quadros","partida"]);
+  window.bhMarcarFaseCarga = (fase,percentual) => {
+    if(lost || !fasesCarga.has(fase))return;
+    if(fase==="motor-iniciado" && ["preparando-cidade","primeiros-quadros","partida","menu"].includes(faseCarga))return;
+    if(fase==="verificando-graficos"&&faseCarga==="shell")inicioCarga=Date.now();
+    faseCarga=fase;
+    if(typeof percentual==="number"&&Number.isFinite(percentual))progressoCarga=Math.max(0,Math.min(100,Math.floor(percentual)));
+  };
+  const diagCarga = () => ({fase:faseCarga,percentual:progressoCarga,decorrido_ms:Math.max(0,Math.min(3600000,Date.now()-inicioCarga))});
   // Dimensões do backing buffer; nenhuma consulta / chamada WebGL adicional.
   let canvasSize = canvas ? [canvas.width,canvas.height] : null;
   let canvasChanges = 0, canvasLastChange = null;
@@ -401,6 +412,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
   };
   window.bhRegistrarPerf = sample => {
     if (lost || !sample || typeof sample!=="object")return;
+    window.bhMarcarFaseCarga("partida",100);
     const row={t:Date.now(),acao:lastAction,cenario:safeScene(sample.cenario),modo:sample.modo==="visita"?"visita":"partida",online:sample.online===true,canvas:String(sample.canvas||"").replace(/[^0-9.,]/g,"").slice(0,42),reduzido:sample.efeitos_reduzidos===true,pressao_gpu:sample.pressao_gpu===true,render_principal_suspenso:sample.render_principal_suspenso===true};
     for(const k of ['memoria_cpu','video','texturas','buffers','fps','p95_ms','max_ms','draw_calls','escala3d','lod','skin','ticks_pendentes'])row[k]=clippedNumber(sample[k]);
     // Aceitar apenas escalares e vetores numéricos explícitos; nunca copiar objetos ou estado do jogador.
@@ -446,6 +458,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
   }
   window.bhFimPreparacao = (cancelado = false) => {
     limparStartup();
+    if(!lost && faseCarga==="preparando-cidade")window.bhMarcarFaseCarga(cancelado?"menu":"primeiros-quadros",100);
     if (cancelado && startupOwner !== null) {
       try { sessionStorage.removeItem("bh:iniciando:" + startupOwner); } catch {}
     }
@@ -453,6 +466,7 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
   };
   window.bhEtapaPreparacao = () => {
     if (lost || reloading) return;
+    window.bhMarcarFaseCarga("preparando-cidade",100);
     startupOwner = ownerAtual();
     limparStartup();
     startupTimer = setTimeout(() => {
@@ -546,11 +560,12 @@ html,body,canvas {touch-action:none; overscroll-behavior:none; -webkit-user-sele
     lost = true;
     window.bhFimPreparacao();
     window.bhContextLost = true;
+    try { window.bhCancelarCargaContexto?.(); delete window.bhCancelarCargaContexto; } catch {}
     const ultima = perfRing[perfRing.length-1];
     visitaTeste = typeof window.bhModoVisita==="boolean" ? window.bhModoVisita : (!!ultima && ultima.modo==="visita" && !ultima.online);
     try { saved = !visitaTeste && !!window.bhLer?.(); } catch {}
     salaSalva = !visitaTeste && temConviteSalvo();
-    lossDiag={build:safeBuild(),cause:source,t:Date.now(),saved:!!saved,convite:!!salaSalva,acao:lastAction,canvas_realloc:diagCanvas(),samples:perfRing};
+    lossDiag={build:safeBuild(),cause:source,t:Date.now(),saved:!!saved,convite:!!salaSalva,acao:lastAction,canvas_realloc:diagCanvas(),carga:diagCarga(),samples:perfRing};
     persistDiag(diagLossKey,lossDiag);
     try { window.bhCongelar?.(); } catch {}
     console.info("BH_CONTEXT_LOST", {saved, automatic:false});
@@ -689,6 +704,15 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
  progress.style.display='block';
  progress.style.zIndex='2';
  let timer, last=-1, finished=false;
+ const perdeuContexto=()=>window.bhContextLost===true;
+ const cancelarCargaContexto=()=>{
+  if(finished)return;
+  finished=true;
+  clearTimeout(timer);
+  overlay.remove();
+ };
+ window.bhCancelarCargaContexto=cancelarCargaContexto;
+ if(perdeuContexto()){cancelarCargaContexto();delete window.bhCancelarCargaContexto;return;}
  function message(text,action,label){
   if(!action){ notice.style.display='none'; return; }
   notice.style.display='block';
@@ -705,7 +729,7 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
   location.reload();
  }
  function fail(text){
-  if(finished)return;
+  if(finished||perdeuContexto())return;
   clearTimeout(timer);
   loading.style.display='none';
   message(text,retry,'Reabrir jogo');
@@ -713,7 +737,7 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
  function watch(){
   clearTimeout(timer);
   timer=setTimeout(()=>{
-   if(!finished)message('O carregamento parou de avançar. Você pode aguardar ou tentar de novo.',retry,'Reabrir jogo');
+   if(!finished&&!perdeuContexto())message('O carregamento parou de avançar. Você pode aguardar ou tentar de novo.',retry,'Reabrir jogo');
   },45000);
  }
  // Sonda pequena e descartável. O Godot cria o contexto definitivo no canvas do jogo.
@@ -729,6 +753,8 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
  }
  async function start(){
   await window.bhIdentidadePronta;
+  if(finished||perdeuContexto())return;
+  window.bhMarcarFaseCarga?.('verificando-graficos',0);
   message('Verificando os gráficos 3D…');
   if(typeof Engine!=='function' || !Engine.isFetchAvailable() || !Engine.isSecureContext() ||
      typeof DecompressionStream==='undefined' || typeof WebAssembly==='undefined'){
@@ -737,6 +763,7 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
   }
   if(!iosBH && !supports3D()){
    await new Promise(resolve=>setTimeout(resolve,900));
+   if(finished||perdeuContexto())return;
    if(!supports3D()){
     loading.style.display='none';
     message('O navegador não conseguiu ativar o WebGL 2. Feche outras abas com jogos e tente novamente. Se continuar, abra o jogo em um navegador com suporte a WebGL 2.',()=>{
@@ -748,25 +775,31 @@ if (iosBH || /Android/i.test(navigator.userAgent)) {
     return;
    }
   }
+  window.bhMarcarFaseCarga?.('baixando-motor-pck',0);
   message('Carregando o jogo…');
   watch();
   const engine=new Engine(GODOT_CONFIG);
   await engine.startGame({onProgress(current,total){
-   if(finished || current===last)return;
+   if(finished || perdeuContexto() || current===last)return;
    last=current;
    watch();
    if(total>0){
     progress.value=Math.min(100,Math.max(0,Math.floor(100*current/total)));
     percent.textContent=progress.value+'%';
+    window.bhMarcarFaseCarga?.(progress.value>=100?'iniciando-motor':'baixando-motor-pck',progress.value);
     notice.style.display='none';
    }
   }});
+  if(finished||perdeuContexto())return;
   clearTimeout(timer);
   finished=true;
+  window.bhMarcarFaseCarga?.('motor-iniciado',100);
+  delete window.bhCancelarCargaContexto;
   overlay.remove();
  }
  function launch(){
   start().catch(error=>{
+   if(finished||perdeuContexto())return;
    console.error(error);
    fail('Não foi possível iniciar o jogo. Verifique a conexão e tente novamente. Se o erro persistir, feche outras abas para liberar memória.');
   });

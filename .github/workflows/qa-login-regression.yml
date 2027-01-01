@@ -2,7 +2,7 @@ name: QA login cross-version
 on:
   workflow_call:
   push:
-    branches: [dot/login-regression-lock-20261229, dot/login-regression-lock-final-20261229, dot/login-warning-permanente-20261231, dot/login-duplicado-autofill-20261231]
+    branches: [dot/login-regression-lock-20261229, dot/login-regression-lock-final-20261229, dot/login-warning-permanente-20261231, dot/login-duplicado-autofill-20261231, dot/diagnostico-contexto-inicial-20270101]
 permissions:
   contents: read
 jobs:
@@ -24,6 +24,8 @@ jobs:
             /dist/index.service.worker.js
             /.github/bh-v4/
             /.github/workflows/pages.yml
+      - name: Testar recuperação local após perda de contexto na carga
+        run: node .github/bh-v4/loader-context-contract.cjs
       - name: Testar contrato do perfil e gate de publicação
         env:
           BH_BROWSER: ${{ matrix.browser }}
