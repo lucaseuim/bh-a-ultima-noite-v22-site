@@ -1,0 +1,48 @@
+name: QA isolado CFTV missão 2 e checkpoint convidado
+on:
+  push:
+    branches: ["dot/qa-missoes-cftv-20270102"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cftv:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [base, candidate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/cftv-qa/
+      - name: Validar pacote e executar interface real sem deploy
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          u="https://raw.githubusercontent.com/lucaseuim/bh-a-ultima-noite-v22-site/df611f9f3f01a9ba137653c86eaa09cb9cea932f/dist"
+          for f in index.html index.js motor.bin index.audio.worklet.js index.audio.position.worklet.js perfil.js identidade-aba.js radio.js radio-jatinho.js index.manifest.json index.service.worker.js index.offline.html rua.png menu-praca-sete.png index.png index.144x144.png index.180x180.png index.512x512.png index.apple-touch-icon.png index.icon.png apple-touch-icon.png bh-571574df104b22da.pck bh-571574df104b22da.pck.part1 bh-571574df104b22da.pck.parts.json; do
+            curl -fsSL --retry 2 "$u/$f" -o "dist/$f"
+          done
+          cat dist/bh-571574df104b22da.pck dist/bh-571574df104b22da.pck.part1 | sha256sum | tee /tmp/pack.sha
+          grep -q '^571574df104b22dad8b1f7b31b6b65b2e815b38d6fd1808b1b47243f6890b1f5 ' /tmp/pack.sha
+          if [ "${{ matrix.variant }}" = candidate ]; then python3 .github/cftv-qa/overlay.py; fi
+          if ! command -v tesseract >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr; fi
+          cd .github/cftv-qa
+          npm install --no-save --ignore-scripts playwright@1.57.0
+          cd ../..
+          python3 -m http.server 8778 --bind 127.0.0.1 --directory "$PWD" >/tmp/bh-cftv-http.log 2>&1 &
+          export CHROME="$(which google-chrome)"
+          node .github/cftv-qa/cftv.cjs "${{ matrix.variant }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cftv-${{ matrix.variant }}
+          path: qa-results/
+          if-no-files-found: warn
+          retention-days: 1
