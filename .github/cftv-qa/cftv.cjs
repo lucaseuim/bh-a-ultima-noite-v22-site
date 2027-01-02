@@ -39,8 +39,8 @@ function reduce(d){let a=d.jogadores?.[d.id];if(!a||!Array.isArray(a.p))throw Er
  assert(['base','candidate'].includes(route));
  const b=await chromium.launch({executablePath:process.env.CHROME,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
  const ctx=await b.newContext({viewport:{width:896,height:414},deviceScaleFactor:2,hasTouch:true,isMobile:true,userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1',serviceWorkers:'allow'});
- const p=await ctx.newPage();let errs=[];p.on('pageerror',e=>{errs.push(e.message);console.log('PAGEERROR',e.message)});
- p.on('console',m=>{let s=m.text();if(/SCRIPT ERROR|Parse Error|WebGL context lost|Shader.*[Ee]rror/.test(s)){errs.push(s);console.log('RUNTIME',s.slice(0,450))}});
+ const p=await ctx.newPage();let errs=[],phases=[];p.on('pageerror',e=>{errs.push(e.message);console.log('PAGEERROR',e.message)});
+ p.on('console',m=>{let s=m.text();if(/BH_INICIO_ETAPA|BH_INICIO_MS/.test(s)){phases.push(s);console.log('ENGINE_PHASE',s.slice(0,250))}if(/SCRIPT ERROR|Parse Error|WebGL context lost|Shader.*[Ee]rror/.test(s)){errs.push(s);console.log('RUNTIME',s.slice(0,450))}});
  const fixture=fs.readFileSync('.github/cftv-qa/fixture.b64','utf8').trim();
  const key='bh:retomar:3:guest';const seed=decode(fixture);
  assert(seed.missoes.indice===1&&seed.missoes.passo===1&&seed.missoes.xp===25&&seed.visita===false&&seed.online===false);
@@ -58,7 +58,7 @@ function reduce(d){let a=d.jogadores?.[d.id];if(!a||!Array.isArray(a.p))throw Er
  async function clickPattern(pattern,name,wait=240000){
   let t=Date.now();while(Date.now()-t<wait){let l=await shot(name+'-'+(++ordinal)),m=l.find(x=>pattern.test(norm(x.text)));
    if(m){await p.touchscreen.tap((m.x+m.r)/4,(m.y+m.b)/4);console.log('TAPPED',name,m.text);return}
-   if(await p.evaluate(()=>window.qaLoss>0))throw Error('context lost');await p.waitForTimeout(3000);
+   if(await p.evaluate(()=>window.qaLoss>0))throw Error('context lost');if(phases.some(s=>s.includes('retomada-invalida')||s.includes('retomada-sem-dados')))throw Error('retomada engine rejeitada '+JSON.stringify(phases.slice(-8)));await p.waitForTimeout(3000);
   }throw Error('target not found '+name)
  }
  async function telemetry(){return p.evaluate(()=>{try{return JSON.parse(sessionStorage.getItem('bh:diag-render:v1')||'null')}catch{return null}})}
@@ -75,15 +75,15 @@ function reduce(d){let a=d.jogadores?.[d.id];if(!a||!Array.isArray(a.p))throw Er
  async function entry(after){
   await p.locator('#perfil').waitFor({state:'visible',timeout:60000});
   assert(/Partida de convidado salva nesta aba/i.test(await p.locator('#msg').textContent()));
-  await p.getByRole('button',{name:/jogar como convidado/i}).click();
-  await clickPattern(/continuar partida/,'continue',300000);
+  console.log('SHELL_PRE',JSON.stringify(await p.evaluate(k=>({len:window.bhLer?.().length,owner:window.bhPerfil,record:JSON.parse(sessionStorage.getItem(k)||'null')?.time,msg:document.querySelector('#msg')?.textContent}),key)));await p.getByRole('button',{name:/jogar como convidado/i}).click();
+  console.log('SHELL_AFTER',JSON.stringify(await p.evaluate(k=>({len:window.bhLer?.().length,owner:window.bhPerfil,record:JSON.parse(sessionStorage.getItem(k)||'null')?.time}),key)));await clickPattern(/continuar partida/,'continue',130000);
   return checkpoint(after,c=>c.ativa&&!c.visita&&!c.online,300000);
  }
  try{
   await p.goto('http://127.0.0.1:8778/dist/',{timeout:60000});
   assert.equal(await p.locator('meta[name=bh-build]').getAttribute('content'),expected);
   const t=await p.evaluate(()=>Number(sessionStorage.getItem('qa-cftv-fixture')));
-  result.stage='resume-initial';const before=await entry(t);result.before=before;
+  result.stage='resume-initial';const before=await entry(t);result.before=before;result.fixtureEngine='4.7.2-stable';
   assert(before.indice===1&&before.passo===1&&before.xp===25);
   await shot('before-action');result.perfBefore=await telemetry();console.log('CFTV_PERF_BEFORE',JSON.stringify(result.perfBefore));
   // KEY_M on the actual canvas dispatches the normal authoritative mission action (27).
@@ -107,5 +107,5 @@ function reduce(d){let a=d.jogadores?.[d.id];if(!a||!Array.isArray(a.p))throw Er
   assert(result.guest.owner==='guest'&&result.guest.localAbsent&&!result.guest.loss&&!errs.length);
   result.stage='pass';console.log('CFTV_WEB_PASS',JSON.stringify({route,before,after,resumed,canvas:result.guest.canvas}));
  }catch(e){result.error=String(e.stack||e);console.error('CFTV_WEB_FAIL',result.error);process.exitCode=1}
- finally{fs.writeFileSync(dir+'/'+route+'-result.json',JSON.stringify(result,null,2));await b.close()}
+ finally{result.phases=phases;try{result.shell=await p.evaluate(k=>({len:window.bhLer?.().length,owner:window.bhPerfil,record:JSON.parse(sessionStorage.getItem(k)||'null')?.time}),key)}catch{}fs.writeFileSync(dir+'/'+route+'-result.json',JSON.stringify(result,null,2));await b.close()}
 })().catch(e=>{console.error(e);process.exit(1)});
