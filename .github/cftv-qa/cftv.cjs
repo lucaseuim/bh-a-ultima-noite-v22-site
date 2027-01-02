@@ -61,6 +61,7 @@ function reduce(d){let a=d.jogadores?.[d.id];if(!a||!Array.isArray(a.p))throw Er
    if(await p.evaluate(()=>window.qaLoss>0))throw Error('context lost');await p.waitForTimeout(3000);
   }throw Error('target not found '+name)
  }
+ async function telemetry(){return p.evaluate(()=>{try{return JSON.parse(sessionStorage.getItem('bh:diag-render:v1')||'null')}catch{return null}})}
  async function current(){
   const row=await p.evaluate(k=>{let raw=sessionStorage.getItem(k);return raw?JSON.parse(raw):null},key);
   if(!row?.data||row.owner!=='guest')return null;
@@ -84,7 +85,7 @@ function reduce(d){let a=d.jogadores?.[d.id];if(!a||!Array.isArray(a.p))throw Er
   const t=await p.evaluate(()=>Number(sessionStorage.getItem('qa-cftv-fixture')));
   result.stage='resume-initial';const before=await entry(t);result.before=before;
   assert(before.indice===1&&before.passo===1&&before.xp===25);
-  await shot('before-action');
+  await shot('before-action');result.perfBefore=await telemetry();console.log('CFTV_PERF_BEFORE',JSON.stringify(result.perfBefore));
   // KEY_M on the actual canvas dispatches the normal authoritative mission action (27).
   result.stage='action';
   await p.keyboard.press('m');
@@ -93,7 +94,7 @@ function reduce(d){let a=d.jogadores?.[d.id];if(!a||!Array.isArray(a.p))throw Er
   assert(!Object.prototype.hasOwnProperty.call(after.portas,'10'),'Delegacia independent');
   assert(Object.keys(after.portas).length===10);
   assert(route==='candidate'?after.xp===50&&after.concluidas.includes('observando'):after.xp===25&&!after.concluidas.includes('observando'));
-  result.hudBeforeReload=(await shot('after-action')).map(x=>x.text);
+  result.hudBeforeReload=(await shot('after-action')).map(x=>x.text);result.perfAfter=await telemetry();console.log('CFTV_PERF_AFTER',JSON.stringify(result.perfAfter));
   result.stage='same-tab-reload';
   const beforeReload=await current();
   await p.reload({waitUntil:'domcontentloaded',timeout:120000});
@@ -101,7 +102,7 @@ function reduce(d){let a=d.jogadores?.[d.id];if(!a||!Array.isArray(a.p))throw Er
   assert(old.indice===beforeReload.indice&&old.passo===beforeReload.passo&&old.xp===beforeReload.xp);
   const resumed=await entry(old.time);result.resumed=resumed;console.log('CFTV_RESUMED',JSON.stringify(resumed));
   assert(resumed.indice===after.indice&&resumed.passo===after.passo&&resumed.xp===after.xp);
-  result.hudAfterReload=(await shot('after-reload')).map(x=>x.text);
+  result.hudAfterReload=(await shot('after-reload')).map(x=>x.text);result.perfResumed=await telemetry();console.log('CFTV_PERF_RESUMED',JSON.stringify(result.perfResumed));
   result.guest=await p.evaluate(k=>({owner:window.bhPerfil,auth:window.bhPerfilAutenticado,localAbsent:localStorage.getItem(k)===null,loss:window.qaLoss,canvas:[document.querySelector('canvas').width,document.querySelector('canvas').height],samples:window.bhMonitor?.samples||[]}),key);
   assert(result.guest.owner==='guest'&&result.guest.localAbsent&&!result.guest.loss&&!errs.length);
   result.stage='pass';console.log('CFTV_WEB_PASS',JSON.stringify({route,before,after,resumed,canvas:result.guest.canvas}));
